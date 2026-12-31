@@ -38,3 +38,7 @@ calls:
 
 The SMU runs the fan with the VBIOS's curve. BACO is not built, no display is reported. `WINDFALL_PM_TRACE=1` prints
 every register write.
+
+`vega10_pm_sim.c` runs all of it against a simulated card and a made-up VBIOS: a good card, then every message without an
+answer or refused, broken cards, and wrong or missing bytes in the VBIOS's tables. After each failure the engine must be
+at its lowest clock. `ci/pm_sim.sh "" vega10.rom` adds a run with a real card's VBIOS dump.
