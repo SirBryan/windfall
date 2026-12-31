@@ -1,8 +1,9 @@
 # Acknowledgments
 
 - **Linux amdgpu** (MIT parts only): `atom.c`'s design informs `kernel/atom_bios.cpp`; register offsets come from
-  the MIT-licensed `dce_11_2`, `gfx_8_0`, `gmc_8_1`, `smu_7_1` headers. SMU7 powerplay (`drivers/gpu/drm/amd/pm`,
-  MIT) is downloaded at build time by `amdgpu/pm/fetch.sh`, checksummed, and compiled unmodified.
+  the MIT-licensed `dce_11_2`, `gfx_8_0`, `gmc_8_1`, `smu_7_1` headers. SMU7 and SMU9 powerplay (`drivers/gpu/drm/amd/pm`,
+  MIT) are downloaded at build time by `amdgpu/pm/fetch.sh`, checksummed, and compiled unmodified; `amdgpu/pm/vega10_pm.c`
+  follows its SOC15 register access and the order of its start.
   `amdgpu/gfx10.cpp` follows the start sequence of amdgpu's Navi 22 code (PSP, memory hubs, GFX10, MIT) and includes its
   register, PSP and packet headers, downloaded the same way.
   `amdgpu/navi_video.inc` follows its VCN 4.0 and 5.0 code the same way, and `amdgpu/polaris_video.inc` its UVD 6 and VCE 3 code.
