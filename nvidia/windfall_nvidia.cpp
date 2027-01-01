@@ -945,6 +945,7 @@ int main(int argc, char **argv) try {
     if (command == "monitor" && (argc == 2 || (argc == 4 && !strcmp(argv[2], "--seconds")))) return monitor(argc == 4 ? atof(argv[3]) : 0);
 #ifdef WINDFALL_MALUM
     if (command == "ready" && argc == 2) return KextBus::state();
+    if (command == "shrink-window" && argc == 2) return KextBus::shrink_window() ? 0 : 2; // for windfall-mac
 #endif
     if (command == "save-rom" && argc == 3) {
         CardBus bus;
