@@ -15,9 +15,7 @@ the files listed in `linux-v6.18.sha256` into `build/linux-pm-v6.18`, and
 - `windfall_pm_dump.c`: prints the PowerPlay levels and the DPM table sent to the SMC.
 - `stubs_other.c`: symbols for SMU families and features that are not built.
 - `pm_sim.c`, `pm_sim_atom.cpp`: an offline run against a VBIOS dump and a fake
-  register file, to check table parsing without a card. Build by hand, e.g.
-  compile everything `build.sh` compiles for pm plus these two and
-  `kernel/atom_bios.cpp`, then run `pm_sim rx460.rom`.
+  register file, to check table parsing without a card. `ci/pm_sim.sh [ROM]` builds and runs it.
 
 `gfx-init --no-pm` skips power management (the card stays at its boot clocks).
 Once DPM runs it stays on until the Pi reboots; a later `gfx-init` sees that and

@@ -21,7 +21,7 @@ Go by the chip, not by the name on the box.
 - **The card**, in something whose power you can switch off. A hung card often needs that.
 - **A Linux computer that takes the card**, if at all possible. Linux's `amdgpu` shows that the card is fine and what the right register values are, and Windfall's tool runs there without macOS in the way.
 - **Linux 6.18's `amdgpu` source.** Windfall follows that version and downloads its headers from there ([pm/fetch.sh](../amdgpu/pm/fetch.sh)). Take register names, values and the order of steps from it, never from memory or from another chip.
-- For a Mac: SIP off, and Xcode to [build the package](../README.md#build-the-mac-package), because the driver extension has to change too.
+- For a Mac: SIP off, and Xcode to [build the package](building.md#mac-package), because the driver extension has to change too.
 
 ## 1. Identify the chip
 
@@ -37,7 +37,7 @@ done
 
 These block versions decide everything that follows. `GC` is the graphics engine, `MP0` the security processor (PSP), `MP1` the power controller (SMU), `MMHUB` a memory hub, `NBIF` the bus interface (`NBIO` in Linux's and Windfall's code), `DMU` the display engine (DCN) and `UVD` the video block (VCN). A Polaris or Vega card has no such table.
 
-Also save the card's [VBIOS](../README.md#save-the-cards-vbios). Keep it, and the firmware, out of the repository.
+Also save the card's [VBIOS](../hosts/mac/README.md#save-the-cards-vbios). Keep it, and the firmware, out of the repository.
 
 ## 2. Compare it with the nearest working chip
 
@@ -129,7 +129,7 @@ If a value looks wrong, read the same register under Linux's `amdgpu`, for examp
 
 Then macOS, in this order:
 
-1. The start: `./windfall-mac start` on a Mac, `sudo windfall start` on the Pi. It does what `gfx-test` does and gives the card to macOS. It has to work [without a VBIOS file](../README.md#save-the-cards-vbios) on a Mac.
+1. The start: `./windfall-mac start` on a Mac, `sudo windfall start` on the Pi. It does what `gfx-test` does and gives the card to macOS. It has to work [without a VBIOS file](../hosts/mac/README.md#save-the-cards-vbios) on a Mac.
 2. Metal: `./windfall-mac test`, or `/usr/local/windfall/windfall-metal-test --system` on the Pi.
 3. Stop and start again, several times, without cutting the power.
 4. A long load, such as `llama-bench`, with `clocks` or `load` beside it: temperature, power and fan stay within the card's limits.

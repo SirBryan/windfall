@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # Builds Windfall.app without a driver extension, not signed yet. Needs the Command Line Tools.
-# Usage: hosts/mac/app/build.sh APP VERSION BUILD [-DWINDFALL_PI5]   (that: the Raspberry Pi 5's, see menu.mm)
+# Usage: hosts/mac/app/build.sh APP VERSION BUILD [-DWINDFALL_KERNEL]   (that: for a Raspberry Pi 5 or an Ampere Altra, see menu.mm)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$1" VERSION="$2" BUILD="$3"

@@ -25,7 +25,7 @@ inline std::optional<uint64_t> card_work() {
                     (info[0] || info[8] & WF_CAP_NVIDIA);
     IOServiceClose(connection);
     if (!ok) return {};
-#ifndef WINDFALL_PI5 // launchd's job runs the card there, without this lock
+#ifndef WINDFALL_KERNEL // launchd's job runs the card there, without this lock
     // The driver doesn't notice a server that was killed: nobody answers the card's firmware then
     if (info[8] & WF_CAP_NVIDIA && !lock_held("/tmp/windfall-nvidia.lock")) return {};
 #endif

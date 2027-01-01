@@ -28,37 +28,23 @@
 | RTX PRO 6000 Blackwell Max-Q | GB202 | 2bb4 | Untested | ✅ | ✅ |
 
 Cards with other chips, such as the GTX series, the RTX 20 and the RTX 40 series, are not supported. What works on each tested card is in the
-[main README](../README.md#supported-features), and what is left is in macos-on-ampere's
-[ROADMAP](https://github.com/geerlingguy/macos-on-ampere/blob/master/ROADMAP.md).
+[main README](../README.md#supported-features), and the speeds are in the [benchmark charts](https://windfall.jeffgeerling.com/).
 
-- **RTX 3060, Ampere Altra:** draws the macOS desktop and apps' windows from boot (12 of 12 apps were right on 2026-12-27), on HDMI,
-  DisplayPort and the Altra's VGA. How that works is in [the design and its results](../docs/nvidia-desktop.md).
-- **RTX 3060, M4 Mac mini:** Metal compute, a second display and 3D in single programs, see [hosts/mac](../hosts/mac/README.md#an-nvidia-card).
-- **RTX A2000 12GB, Raspberry Pi 5:** Metal compute, apps' 3D graphics, ray tracing, mesh shaders, video and the desktop, on its own
-  DisplayPort at up to 1920x1080 and 60 Hz. [The package](../package/README.md#nvidia-cards) starts it. [Games there](#games-on-the-raspberry-pi-5).
-- **RTX A4000, Raspberry Pi 5:** the same, on 2026-12-29: all 165 checks of `windfall-metal-test`, the desktop over DisplayPort's passive
-  HDMI adapter at 1920x1080 and 60 Hz, video, vkQuake (87 fps) and Godot's demo (9 fps, 12 with FSR 2). In a long Llama run it stays at its
-  140 W limit and 84 to 85 °C. The desktop moved from the adapter to a
-  DisplayPort monitor (MSI G241) by itself when the first was unplugged, and sound was heard there.
-- **RTX 3080 Ti, Raspberry Pi 5:** the same, on 2026-12-29: all 165 checks of `windfall-metal-test`, the desktop on HDMI at 1920x1080 and
-  60 Hz and on a DisplayPort monitor (MSI G241), with sound heard there, video, ray tracing, vkQuake (92 fps) and Godot's demo (9 fps, 12
-  with FSR 2). Llama 3.2 3B ran for 7 minutes at about 303 W and 67 °C without getting slower, from a 650 W power supply that feeds only
-  the card. On automatic clocks it idles at 22 to 35 W, and with `--clocks max` at over 100 W.
-- **RTX 3060, Raspberry Pi 5:** the same, on 2026-12-30: all 165 checks of `windfall-metal-test`, the desktop on HDMI at 1920x1080 and
-  60 Hz, sound on a DisplayPort monitor (MSI G241), video, ray tracing, mesh shaders, vkQuake (82 fps) and Godot's demo (10 fps, 12 with
-  FSR 2). Llama 3.2 3B ran for 12 minutes at about 144 W and 64 °C without getting slower.
-  On automatic clocks it idles at about 6 W with the desktop on its port, and with `--clocks max` at 31 W.
-- **RTX A2000 12GB, Ampere Altra:** the desktop and apps' windows from boot (1920x1080 at 60 Hz on Mini DisplayPort, through a passive HDMI
-  adapter), Metal compute, vkQuake, Godot and video on 2026-12-29. It stayed at 61 °C or below, and its 70 W limit slows Llama.
-  With one of two monitors unplugged, the desktop moved to the other, an LG at 3840x2160 and 60 Hz, with sound.
-- **RTX A2000 12GB, M4 Mac mini:** Metal compute, a second display and 3D in single programs since 2026-12-30, see [hosts/mac](../hosts/mac/README.md#an-nvidia-card).
-  In [a trial](../hosts/mac-desktop) it draws the whole desktop, too.
-- **RTX A4000, Ampere Altra:** the same on 2026-12-29, at 1920x1080 and 60 Hz through a passive HDMI adapter, then on the LG at
-  3840x2160 and 60 Hz, with sound.
-  It reached 73 °C at most, and its 140 W limit slows Llama.
-- **RTX PRO 6000 Blackwell Max-Q, Ampere Altra:** draws the desktop and apps' windows from boot, on DisplayPort at 3840x2160 and 60 Hz, with
-  sound. See [Blackwell](#blackwell).
-- **RTX PRO 6000 Blackwell Max-Q, M4 Mac mini:** Metal compute, see [hosts/mac](../hosts/mac/README.md#an-nvidia-card).
+### What ran on each card
+
+| Card | Computer | Ran | Power and temperature |
+|---|---|---|---|
+| RTX 3060 | Raspberry Pi 5 | Desktop on HDMI at 1080p60, sound on DisplayPort, video, ray tracing, mesh shaders, games | About 144 W and 64 °C in 12 minutes of Llama, 6 W idle (31 W with `--clocks max`) |
+| | Ampere Altra | Desktop and apps' windows from boot, on HDMI, DisplayPort and the Altra's VGA ([how](../docs/nvidia-desktop.md)) | |
+| RTX A2000 12GB | Raspberry Pi 5 | Desktop on DisplayPort at up to 1080p60, sound, video, ray tracing, mesh shaders, [games](#games-on-the-raspberry-pi-5) | |
+| | Ampere Altra | Desktop from boot at 1080p60 and 4K60, sound, video, games | 61 °C at most. Its 70 W limit slows Llama |
+| RTX A4000 | Raspberry Pi 5 | Desktop on HDMI (adapter) and DisplayPort at 1080p60, sound, video, games | 84 to 85 °C in a long Llama run, at its 140 W limit |
+| | Ampere Altra | Desktop from boot at 1080p60 and 4K60, sound, video, games | 73 °C at most. Its 140 W limit slows Llama |
+| RTX 3080 Ti | Raspberry Pi 5 | Desktop on HDMI and DisplayPort at 1080p60, sound, video, ray tracing, games | About 303 W and 67 °C in 7 minutes of Llama, 22 to 35 W idle (over 100 W with `--clocks max`) |
+| RTX PRO 6000 Blackwell Max-Q | Ampere Altra | Desktop and apps' windows from boot at 4K60, sound, video ([Blackwell](#blackwell)) | See [power](#power-temperature-and-clocks) |
+
+On an M4 Mac mini: [hosts/mac](../hosts/mac/README.md#an-nvidia-card). The desktop moves to another monitor by itself when the first is unplugged.
+The RTX 3080 Ti in the Pi 5 had a 650 W power supply of its own.
 
 ### Games on the Raspberry Pi 5
 
@@ -152,17 +138,12 @@ GA10x cards have one decoder and one encoder of an older kind (classes C7B0 and 
 and encoding works in both up to 4K. The H.264 encoder stops at a reference picture that isn't whole blocks wide, so its size is
 rounded up. ffmpeg through VideoToolbox, the charts' 4K clips:
 
-An RTX A4000 (39.3, 43.4, 36.6 and 36.5 in the order of this table), an RTX 3080 Ti (39.3, 43.2, 34.9 and 35.3) and an RTX 3060 (39.3, 43.2, 36.3 and 35.2) are as fast there:
-
-| 4K, RTX A2000, Pi 5 | Frames per second | On the card, for each frame |
-|---|---|---|
-| Decode H.264 | 38.7 | 20.7 ms |
-| Decode HEVC | 42.8 | 17.9 ms |
-| Encode H.264 | 35.1 (47.6 dB) | 20.8 ms |
-| Encode HEVC | 35.5 (48.3 dB) | 21.0 ms |
-
-On the Ampere Altra the RTX A2000 decodes 89.8 (H.264) and 132.9 (HEVC) and encodes 79.9 and 71.9 frames per second, the RTX A4000 98.2,
-144.7, 79.3 and 71.3 (2026-12-29).
+| 4K, frames per second | RTX A2000, Pi 5 | On the card, for each frame | RTX 3060, Pi 5 | RTX A4000, Pi 5 | RTX 3080 Ti, Pi 5 | RTX A2000, Altra | RTX A4000, Altra |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Decode H.264 | 38.7 | 20.7 ms | 39.3 | 39.3 | 39.3 | 89.8 | 98.2 |
+| Decode HEVC | 42.8 | 17.9 ms | 43.2 | 43.4 | 43.2 | 132.9 | 144.7 |
+| Encode H.264 | 35.1 (47.6 dB) | 20.8 ms | 36.3 | 36.6 | 34.9 | 79.9 | 79.3 |
+| Encode HEVC | 35.5 (48.3 dB) | 21.0 ms | 35.2 | 36.5 | 35.3 | 71.9 | 71.3 |
 
 Decoding includes the copy over the Pi's one PCIe lane, 15 ms for a 4K picture. The Pi's CPU decodes 4K faster (66.0 and 48.8).
 
@@ -213,7 +194,7 @@ error or Ctrl-C. If it is killed, its memory stays reserved until the card has b
 ### macOS
 
 On the Altra, macos-on-ampere's kernel part gives `WindfallAccelerator` the card. The tool needs a payload made for this card,
-because the register window of an Nvidia card is larger (16 MiB). Its kernel part accepts one since [PR 176](https://github.com/geerlingguy/macos-on-ampere/pull/176). Build it on Linux and run it on macOS as root:
+because the register window of an Nvidia card is larger (16 MiB). Build it on Linux and run it on macOS as root:
 
 ```sh
 ZIG=path/to/zig nvidia/build.sh malum windfall-nvidia.mac
@@ -258,7 +239,7 @@ another, and lets go 2 s after the last: the firmware can take seconds to notice
   for them (`WF_NV_TILED`). Shaders name textures and samplers by their places in two tables in VRAM. Each app has its own and
   sets them in every submission. Blits use a kernel that knows the layout (`copy_plane`).
   The plug-in needs a `windfall-nvidia` that is as new as itself.
-- Each program has a channel of its own while there are free ones, so a kernel that stops the card takes only its program off it.
+- Each program has one of 32 channels for itself while there are free ones, so a kernel that stops the card takes only its program off it.
 - The card stops at a load that isn't aligned to its size. Neighboring bytes and halves are read as whole words, and vectors in
   buffers element by element, because llama.cpp and Apple's MPS don't keep to Metal's alignment (`aco/test/loads.sh`). If a
   vector's address depends on strides from the arguments, the kernel has both ways and picks one when it starts.
@@ -342,8 +323,10 @@ Without a monitor, or when it is pulled out, `serve` looks for the next one, on 
 name, modes and sound. On December 29, 2026, an RTX A2000 in a Pi 5 went from a monitor on one Mini DisplayPort connector to
 another in about 2 seconds, and then to an HDMI device behind a passive adapter, without a restart.
 
-Several monitors at once, on a host with a display for each (`WF_CAP_DISPLAYS`: the Pi 5 with a Pectin that has it, and macos-on-ampere's kext) and `--monitor any`:
-`../displays/screens.cpp` gives each monitor one of macOS's displays, with a head, a picture and a pointer of its own, so System Settings
+### Several monitors at once
+
+On a host with a display for each (`WF_CAP_DISPLAYS`: the Pi 5 with a Pectin that has it, and macos-on-ampere's kext) and `--monitor any`:
+[displays/screens.cpp](../displays/screens.cpp) gives each monitor one of macOS's displays, with a head, a picture and a pointer of its own, so System Settings
 arranges or mirrors them. A new monitor gets the first free display. An unplugged one takes its display along after about two seconds,
 which leaves time to move the cable to another port; the last one's display stays and waits. All displays share one pool of buffers,
 four of 32 MiB for each display, and the renderer never draws into one that a monitor shows (`wf_desktop_pick`).
@@ -365,7 +348,9 @@ A fourth monitor on the card and one on the Pi's second HDMI port have only run 
 Not done: HDMI above 340 MHz (4K at 60 Hz needs scrambling), several monitors on one DisplayPort connector.
 Several monitors at once on the Altra have only run in the simulator with an Nvidia card; a Radeon Pro W5500 has run two there.
 
-Sound plays on the RTX PRO 6000 in the Altra: heard from macOS on December 29, 2026, 48 kHz stereo over DisplayPort at 4K60.
+### Sound
+
+It plays on the RTX PRO 6000 in the Altra: heard from macOS on December 29, 2026, 48 kHz stereo over DisplayPort at 4K60.
 An RTX A2000 and an RTX A4000 played there too, on the same day and monitor. On an RTX A2000 in a Pi 5
 it was heard, clean, on the same day, over DisplayPort and over HDMI through a passive adapter. Once a picture is on, `serve` tells the card's HD Audio codec what the
 monitor plays, through the firmware and in nouveau's order. The firmware wants all 96 bytes of that description (the ELD), not only the ones in

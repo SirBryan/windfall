@@ -4873,6 +4873,31 @@ static int malum_unfollow(int at) {
     ravyn_public_log(b);
     return 1;
 }
+#ifdef WINDFALL_ADDON
+/* For mirroring by QuartzCore, Pectin has it copy and enlarge the pictures on the card. It then also draws a display's smaller
+ * sizes into a layer first, and that isn't a framebuffer: the monitor's picture would freeze. So only while it does mirror. */
+extern id dispatch_queue_create(const char *label, id attr);
+extern void dispatch_async(id queue, void (^block)(void));
+static int gQuartzMirrors;
+static void malum_quartz_set(int on) {
+    const char *(*const name)(unsigned) = (const char *(*)(unsigned))dlsym((void *)-2l, "CAGetDebugOptionEnvVariableName");
+    void (*const set)(unsigned, unsigned) = (void (*)(unsigned, unsigned))dlsym((void *)-2l, "CASetDebugOption");
+    static const struct { unsigned number; const char *name; } option[] = {{183, "CA_FORCE_COPY_SURFACE_GPU"}, {195, "CA_DISABLE_DISPLAY_SCALING"}};
+    for (int i = 0; i < 2; i++) {
+        const char *const is = name && set ? name(option[i].number) : NULL;
+        if (!is || strcmp(is, option[i].name)) return ravyn_public_log("QuartzCore's settings for mirroring are unknown");
+    }
+    for (int i = 0; i < 2; i++) set(option[i].number, (unsigned)on);
+    ravyn_public_log(on ? "mirroring: QuartzCore enlarges pictures" : "mirroring: the displays enlarge pictures");
+}
+/* Not at once: a setting locks every display, and QuartzCore has locked the one whose frame it commits or whose clones it changes */
+static void malum_quartz_scales(int on) {
+    static id queue;
+    if (!queue) queue = dispatch_queue_create("org.windfall.mirroring", nil);
+    gQuartzMirrors = on;
+    dispatch_async(queue, ^{ malum_quartz_set(on); });
+}
+#endif
 static int malum_follow(id self, id clone) { /* 1: done here */
     const int to = malum_display_number(self), at = malum_display_number(clone);
 #ifdef WINDFALL_ADDON
@@ -4883,6 +4908,9 @@ static int malum_follow(id self, id clone) { /* 1: done here */
     char b[96];
     snprintf(b, sizeof b, "mirroring: display %d shows display %d%s", at, to, ours ? "" : ", by QuartzCore");
     ravyn_public_log(b);
+#ifdef WINDFALL_ADDON
+    if (!ours && !gQuartzMirrors) malum_quartz_scales(1); /* until the next start */
+#endif
     if (!ours) return 0;
     malum_unfollow(at);
     if (__atomic_load_n(&gFollows[to], __ATOMIC_SEQ_CST) == (uint32_t)at + 1u) malum_unfollow(to); /* the other way round now */
@@ -5023,6 +5051,9 @@ static int malum_gpu_present(RavynV3DMTLTexture *tex, uint32_t epoch) {
     p.slot = malum_scanout_slot(tex);
     p.surface = tex->_iosurface ? IOSurfaceGetID(tex->_iosurface) : 0;
     static uint32_t presents;
+#ifdef WINDFALL_ADDON
+    if (!presents && !gQuartzMirrors) malum_quartz_scales(0); /* Pectin has changed it since it made the device */
+#endif
     if (presents++ % 32u == 0) malum_follows_tell(1);
 #ifndef WINDFALL_ADDON
     if (p.slot) { /* the Altra's display driver tells Windfall which surface it swapped in, and can't ask for its ID */

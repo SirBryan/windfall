@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -2422,8 +2423,11 @@ static ssize_t ring_take(uint8_t *dst, size_t n) {
         if (__atomic_load_n(&ring->head, __ATOMIC_SEQ_CST) == t)
             os_sync_wait_on_address_with_timeout(&ring->rd_seq, seq, 4, 1 /* shared */, 32 /* mach absolute time */,
                                                  50000000);
-        struct pollfd pf = {.fd = rq_fd, .events = POLLIN};
-        if (poll(&pf, 1, 0) > 0) return errno = EPIPE, -1;
+        /* macOS's poll() doesn't tell that a FIFO's last writer has gone, select() does */
+        fd_set end;
+        FD_ZERO(&end);
+        FD_SET(rq_fd, &end);
+        if (select(rq_fd + 1, &end, NULL, NULL, &(struct timeval){0}) > 0) return errno = EPIPE, -1;
         return 0;
     }
     const size_t off = t % MG_RING_DATA;
@@ -2945,6 +2949,20 @@ static int open_listener(void) {
 
 #if TARGET_ALTRA
 int malum_appd(int argc, char **argv);
+
+/* At a shutdown every process is asked to end at the same time, but WindowServer draws until its own end, and waits 10 s for
+ * another renderer when this one has gone. So stay until it has closed the FIFOs, or for 5 s. */
+static volatile sig_atomic_t has_client, asked_to_end;
+static void end_as_asked(void) { /* by the signal, so that launchd starts another one if this isn't a shutdown */
+    signal(SIGTERM, SIG_DFL);
+    raise(SIGTERM);
+}
+static void on_term(int sig) {
+    (void)sig;
+    asked_to_end = 1;
+    if (!has_client) end_as_asked();
+    alarm(5);
+}
 #endif
 int main(int argc, char **argv) {
 #if TARGET_ALTRA
@@ -2971,6 +2989,11 @@ int main(int argc, char **argv) {
     sigaction(SIGSEGV, &sa, NULL);
     sigaction(SIGABRT, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
+#if TARGET_ALTRA
+    sa.sa_handler = on_term;
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGTERM, &sa, NULL);
+#endif
 
     unlink(MG_SOCK);
 #if TARGET_ALTRA
@@ -3069,7 +3092,10 @@ int main(int argc, char **argv) {
             perror("request reader");
             return 1;
         }
+        has_client = 1;
         int broken = serve(rq, rp, keeper);
+        has_client = 0;
+        if (asked_to_end) end_as_asked();
         rq_end(reader);
 #else
         int broken = serve(rq, rp, keeper);

@@ -1,46 +1,31 @@
 # WindfallMetal
 
-A compute-only Metal device for the AMD cards in the [README](../README.md#compatibility), on the
-Raspberry Pi 5 and the Ampere Altra. Nvidia's RTX 3060 is in progress, buffers and compute only: see
-[nvidia/README.md](../nvidia/README.md#metal-compute).
+A Metal device for computing on the cards in the [README](../README.md#compatibility), AMD and Nvidia, on all three kinds of computers. It doesn't draw: apps' 3D goes through [the renderer](../radeonsi/README.md).
 
 | Piece | Where it runs | Privileges |
 | --- | --- | --- |
-| `WindfallAccelerator` (kernel/windfall_accel.cpp) | kernel | owns the GFX ring and register BAR |
-| `windfall-amdgpu gfx-init` (amdgpu) | Pi, once per boot | root: loads firmware through the SMU, starts the ring, hands it to the kernel |
-| `WindfallMetal.bundle` (device.m) | in the app's process | any user: maps VRAM, submits indirect buffers |
-| `windfall-metal-test` | Pi | any user: loads the bundle and checks it through the Metal API |
+| `WindfallAccelerator` ([kernel/](../kernel/), or the [driver extension](../hosts/mac/README.md) on a stock Mac) | kernel, or the extension's process | owns the card's ring and registers |
+| `windfall-amdgpu gfx-init` or [`windfall-nvidia serve`](../nvidia/README.md#metal-compute) | once per boot or start of the card | starts the card and hands its ring to the driver |
+| `WindfallMetal.bundle` ([device.m](device.m)) | in the app's process | any user: maps VRAM, submits commands |
+| `windfall-metal-test` | anywhere | any user: loads the bundle and checks it through the Metal API |
 
 ## What works
 
-Buffers (shared and private), command queues, command buffers with completed
-and scheduled handlers, and the blit encoder's `fillBuffer:range:value:` and
-`copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:`, and compute:
-libraries from Metal source (Apple's front end, through `_MTLDevice`),
-compute pipeline states, and the compute encoder's buffers, `setBytes:`,
-`dispatchThreadgroups:` and `dispatchThreads:` (partial threadgroups).
+| | |
+|---|---|
+| Buffers | Shared, managed and private; private placement heaps, whose resources can share memory |
+| Commands | Queues, command buffers with both kinds of handlers, fill and copy blits, indirect dispatches, indirect command buffers that the CPU fills |
+| Kernels | From Metal source or a library, `setBytes:`, partial threadgroups, threadgroup memory, scratch memory, `bfloat`, 8x8 `simdgroup_matrix` |
+| Textures | 1D, 2D, 3D, cube and arrays, with mipmaps and views, on a buffer or from a heap; samplers; `replaceRegion:`, `getBytes:` and blits |
+| Linked functions | The visible functions that a pipeline descriptor links (`linkedFunctions`), inlined into the kernel |
+| Argument buffers | Buffers, values and textures ([below](#argument-buffers)) |
+| Ray tracing | On RTX and RDNA4 cards ([below](#ray-tracing)) |
 
-Also, tested on an RX 460 (`windfall-metal-test`, "Textures"): textures
-(1D, 2D, 3D, cube and arrays, with mipmaps; views; on a buffer; from a heap)
-and samplers in kernels, `replaceRegion:` and `getBytes:`, and blits between
-buffers and textures. Placement heaps of private storage are one block of
-VRAM, so resources in them can share memory.
+Not yet: compressed and multisample textures, texture buffers, IOSurface textures, `generateMipmapsForTexture:`, unfiltered reads of a
+cube texture and writes to one, function pointers and visible function tables, imageblocks, samplers in argument buffers, and writing a
+texture from one. A kernel that needs one of these fails at pipeline creation with an error.
 
-Tested on an RX 580 (`windfall-metal-test`, "Linked visible
-functions"): the visible functions a pipeline descriptor links
-(`linkedFunctions`), inlined into the kernel. Function pointers and visible
-function tables aren't supported.
-
-Not yet: compressed and multisample textures, texture buffers, IOSurface
-textures, `generateMipmapsForTexture:`, reading a cube texture without a
-sampler or writing one, rendering, threadgroup buffer arguments
-(`setThreadgroupMemoryLength:atIndex:`; static `threadgroup` arrays work),
-samplers in argument buffers, and writing a texture from one. A kernel that needs one of these
-fails at pipeline creation with an error.
-
-Kernels that need scratch memory (more registers than there are, or a large
-private array) work on RDNA4 and Nvidia cards. On GFX8 and RDNA1 to 3 that is
-written but hasn't run on a card yet.
+### Argument buffers
 
 Argument buffers with buffers and values work: a kernel follows a buffer's
 address from memory, reads, writes and does atomics through it, and passes it
@@ -54,7 +39,7 @@ Kernels sample, read and measure textures from argument buffers too, and each
 thread can take another one, also from an array of them. They can pick from a
 constant array of `constexpr` samplers in the same way. What the argument buffer
 holds is the texture's `gpuResourceID`; the app names the texture with
-`useResource:usage:`. Not run on a card yet. Cube textures can only be sampled
+`useResource:usage:`. Blender's Cycles reads its textures that way. Cube textures can only be sampled
 this way, and `filter::bicubic` isn't supported with it.
 
 Argument encoders from a list (`newArgumentEncoderWithArguments:`, which
@@ -64,11 +49,14 @@ those of the Mac's own GPU, and runs kernels that use what is in the buffer.
 `newArgumentEncoderWithBufferIndex:` of a function isn't
 supported.
 
-Indirect command buffers work for compute if the CPU fills them. Kernels can't
-fill one, and `executeCommandsInBuffer:indirectBuffer:` isn't supported.
+### Indirect commands
+
+Indirect command buffers work if the CPU fills them. Kernels can't fill one, and `executeCommandsInBuffer:indirectBuffer:` isn't supported.
 
 An indirect dispatch waits for the work before it, because the CPU reads the
 threadgroup counts.
+
+### Ray tracing
 
 Ray tracing in kernels uses the ray tracing hardware of Nvidia's RTX cards and of
 RDNA4 cards (`ray_tracing.h`): acceleration structures of triangles, bounding
@@ -104,7 +92,7 @@ Blender's preferences. The benchmark scene of `docs/charts`:
   since the two last matched. From 32 MiB on it is looked at in pieces of 16 MiB,
   and pieces that stay the same are watched for writes instead of hashed
   (`host_changes.h`). After the GPU writes a range, that range is read
-  back. Stage 5 (GART, system-memory buffers) removes the copies.
+  back.
 - **Shared buffers stay on the card until the app looks.** Until something calls
   a shared buffer's `-contents`, the CPU can't see its memory, so what the GPU
   writes isn't read back. The first call copies it, and from then on the buffer
@@ -142,8 +130,8 @@ Blender's preferences. The benchmark scene of `docs/charts`:
   `WINDFALL_HIGH=0` keeps everything in the aperture, for comparisons.
 - **Pipelines compile per threadgroup size.** `paco_compile`
   (aco, linked in as `libpaco.a` with Mesa and a static
-  LLVM) turns the function's AIR into gfx803 code through air2nir, NIR and
-  ACO for a fixed threadgroup size. A pipeline compiles 64x1x1 when created,
+  LLVM) turns the function's AIR into the card's code through air2nir, NIR and
+  ACO (NAK on Nvidia cards) for a fixed threadgroup size. A pipeline compiles 64x1x1 when created,
   to report errors and size `maxTotalThreadsPerThreadgroup`, and any other
   size the first time it's dispatched with it.
 - **Several kernels compile at once**, each on the thread that asked for its pipeline: one per CPU core, but no more than
@@ -184,9 +172,9 @@ Blender's preferences. The benchmark scene of `docs/charts`:
   be amdgpu's (linear aligned): start the card with
   `gfx-init --tiling card.rec` (an RX 470 to 590 needs no recording). Linear is slower to sample than tiled.
   `aco/test/test.sh` checks layouts, descriptors and kernels without a GPU.
-- **Blits are Metal kernels.** The fill and copy kernels are Pectin's own
-  (`compiler/mfcs_fill_buffer.metal`, `mfcs_copy_bytes.metal`),
-  compiled for gfx803 by `windfall-aco` when the bundle is built.
+- **Blits are Metal kernels.** The fill and copy kernels
+  (`compiler/mfcs_fill_buffer.metal`, `mfcs_copy_bytes.metal`) are compiled by
+  `windfall-aco` when the bundle is built.
 - **Work reaches the card early.** A command buffer's operations go into one
   submission, or into two or more when the card has nothing to do while they
   are recorded (`WINDFALL_EARLY=0` turns that off). One that only copies up
@@ -202,38 +190,28 @@ Blender's preferences. The benchmark scene of `docs/charts`:
   in `kernel/types.h`, line 766 packs the path state on the GPU for "Apple" only,
   while the CPU's side always packs it there. Without that, the first kernel reads
   from a wrong address. "Apple" would need no change; no render has been tried with it.
-- **One process at a time.** VRAM is allocated inside the process. Two
-  processes using the device would overlap. Kernel-side allocation is part of
-  stage 4d.
 - **Found by Metal.** The accelerator names `WindfallMetal` in
   `MetalPluginName`, so `MTLCopyAllDevices` loads
   `/Library/GPUBundles/WindfallMetal.bundle` and lists the device once
   `gfx-init` has run. It is headless and removable, so it's never the system
-  default, and WindowServer gets no device. The bundle is universal (arm64,
-  and an arm64e slice made as PectinMetal's), and `kernel/build.py` puts its
-  CDHashes in the trust cache when `build/windfall-metal` has it, so platform
-  processes may load it. Rebuild the kernel after rebuilding the bundle.
-- **Model name from the PCI IDs.** The kernel sets `model` (from libdrm's
-  `amdgpu.ids` for Polaris 11) and `VRAM,totalMB` on the GPU's PCI nub and the
-  accelerator. System Information and the Metal device's `name` show it.
+  default, and WindowServer gets no device. On the Pi 5 and the Altra the bundle
+  also has an arm64e slice, and the kernel's trust cache lists it, so macOS's own
+  programs may load it.
+- **Model name from the PCI IDs.** The driver sets `model` and `VRAM,totalMB` on
+  the card's PCI nub and the accelerator. System Information and the Metal
+  device's `name` show it.
 
 ## Build and run
 
-On the Mac, after `aco/build.sh`:
+The [packages](../docs/building.md) build and install all of this. By hand, on a Mac after `aco/build.sh`:
 
-```
+```sh
 metal/build.sh
 ```
 
-On the Pi, after `sudo ./windfall-amdgpu gfx-init --fw firmware`:
+Then on the computer with the card, once the card runs. `--system` uses the installed bundle, through Metal's own list of devices:
 
-```
+```sh
 ./windfall-metal-test
-```
-
-or, with the bundle installed in `/Library/GPUBundles` and a kernel built
-after it, through Metal's own device list:
-
-```
 ./windfall-metal-test --system
 ```

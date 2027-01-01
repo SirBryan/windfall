@@ -2,14 +2,16 @@
 # Mirror the Pi's main display to every card output with a display plugged in.
 #   sh desk-auto.sh [--scanout-only] [path to windfall-amdgpu, default ~/windfall-amdgpu]
 # Without --scanout-only it falls back to screen capture, which needs Terminal in the GUI
-# session (Screen Recording). desk-agent.sh runs it as a login item with --scanout-only.
+# session (Screen Recording). `windfall mirror on` and desk-agent.sh run it with --scanout-only.
 # Ports whose hot-plug pin reads HIGH (or that answer EDID) get their preferred mode and
 # the mirror; plugging or pulling a cable restarts it with the new set. With --scanout-only the
 # mirror watches the pins itself, so a monitor that answers EDID but never raises its pin is found
 # only when the mirror starts.
 # With --scanout-only and a kernel that has a display for each monitor, `windfall-amdgpu displays` does all of
 # this instead: a macOS display on every monitor, to arrange or mirror in System Settings.
+# WINDFALL_MIRROR names the folder with the settings (`windfall mirror` runs this as root, before anyone logs in).
 set -u
+settings=${WINDFALL_MIRROR:-$HOME/Library/Application Support/windfall}
 scanout_only=0
 if [ "${1:-}" = --scanout-only ]; then scanout_only=1; shift; fi
 tool=${1:-$HOME/windfall-amdgpu}
@@ -19,8 +21,8 @@ cd "$dir" || exit 1
 fw=firmware # a Navi card sets modes through its own firmware
 # `desk-agent.sh install --connector "2 1920x1080@60"`: only this connector, and the mode (default edid)
 port="" mode=edid
-if [ -f "$HOME/Library/Application Support/windfall/connector" ]; then
-    read -r port mode <"$HOME/Library/Application Support/windfall/connector" || true
+if [ -f "$settings/connector" ]; then
+    read -r port mode <"$settings/connector" || true
     : "${mode:=edid}"
 fi
 
@@ -57,7 +59,7 @@ modeset_all() {
 }
 
 # gfx-init arguments written by `desk-agent.sh install --gfx-init`: start the GPU after boot.
-gfxargs="$HOME/Library/Application Support/windfall/gfx-init.args"
+gfxargs=$settings/gfx-init.args
 gfx_init() {
     [ -f "$gfxargs" ] || return 0
     "$name" gfx-ready && return 0

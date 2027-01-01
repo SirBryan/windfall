@@ -6,8 +6,8 @@
 //   Automatic     connect the card when it is found, and open at login
 //   Disconnected  the card that was disconnected here, so that a new start of the icon leaves it alone until it is plugged in again
 //   Starting      the boot in which a start is under way. One from another boot: the Mac went down during a start
-// On the Raspberry Pi 5 (WINDFALL_PI5, in package/build.sh's package) the kernel has the driver and starts the card at boot, so there the
-// icon only shows the card, and has no settings.
+// Built with WINDFALL_KERNEL it is for the Raspberry Pi 5 and the Ampere Altra: there the kernel has the driver and the card starts at boot, so
+// the icon only shows the card, and has no settings. It expects windfall-nvidia in /usr/local/windfall, and package/org.windfall.load.plist.
 #import <AppKit/AppKit.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -22,10 +22,10 @@
 
 namespace {
 
-#ifdef WINDFALL_PI5
-constexpr bool kPi = true;
+#ifdef WINDFALL_KERNEL
+constexpr bool kKernel = true;
 #else
-constexpr bool kPi = false;
+constexpr bool kKernel = false;
 #endif
 
 NSString *boot() {
@@ -95,7 +95,7 @@ NSString *run_load(NSString *tool) {
     return task.terminationStatus ? nil : said;
 }
 
-// The same from launchd's org.windfall.load (package/windfall): on the Pi only root may read an AMD card's registers
+// The same from launchd's org.windfall.load (package/windfall): there only root may read an AMD card's registers
 NSString *ask_load(const char *path) {
     const int s = socket(AF_UNIX, SOCK_STREAM, 0);
     if (s < 0) return nil;
@@ -168,10 +168,10 @@ NSArray<NSString *> *programs(io_service_t service) {
     c.name = [model isKindOfClass:NSString.class] ? model : @"Graphics card";
     c.vendor = pci_id(service, CFSTR("vendor-id")), c.device = pci_id(service, CFSTR("device-id"));
     // windfall-amdgpu reads a Polaris card's VBIOS from the card
-    if (!kPi && c.vendor != 0x10de && c.device != 0x67df && c.device != 0x67ef && c.device != 0x67ff)
+    if (!kKernel && c.vendor != 0x10de && c.device != 0x67df && c.device != 0x67ef && c.device != 0x67ff)
         c.rom = [NSString stringWithFormat:@"%04x-%04x-%04x-%04x.rom", c.vendor, c.device, pci_id(service, CFSTR("subsystem-vendor-id")),
                                            pci_id(service, CFSTR("subsystem-id"))];
-    if (!kPi) c.programs = programs(service); // there every app that uses Metal has it open, and nothing disconnects it
+    if (!kKernel) c.programs = programs(service); // there every app that uses Metal has it open, and nothing disconnects it
     IOObjectRelease(service);
     c.running = windfall::mac::card_work().has_value();
     return c;
@@ -211,7 +211,7 @@ static void changed(void *menu, io_iterator_t found);
     _item.menu.delegate = self;
     _item.menu.autoenablesItems = NO;
     [self show];
-    if (!kPi) [self setUpAutomatic];
+    if (!kKernel) [self setUpAutomatic];
 
     _port = IONotificationPortCreate(kIOMainPortDefault);
     IONotificationPortSetDispatchQueue(_port, dispatch_get_main_queue());
@@ -269,7 +269,7 @@ static void changed(void *menu, io_iterator_t found) {
     if (!c.running) _load = nil;
     const BOOL fresh = c && c.entry != _seen;
     if (fresh) _seen = c.entry;
-    if (!_busy && !kPi) {
+    if (!_busy && !kKernel) {
         if (c.running) _failures = 0, _problem = nil;
         else if (fresh && self.automatic && _failures < 3 && ![[self.settings stringForKey:@"Disconnected"] isEqual:[self mark:c]]) [self connect:YES];
     }
@@ -285,8 +285,8 @@ static void changed(void *menu, io_iterator_t found) {
 }
 - (NSString *)state {
     if (_busy) return _busy;
-    if (!_card) return kPi ? @"No graphics card" : @"No graphics card in the dock";
-    if (kPi) return [NSString stringWithFormat:_card.running ? @"%@: running" : @"%@: not running", _card.name];
+    if (!_card) return kKernel ? @"No graphics card" : @"No graphics card in the dock";
+    if (kKernel) return [NSString stringWithFormat:_card.running ? @"%@: running" : @"%@: not running", _card.name];
     return [NSString stringWithFormat:_card.running ? @"%@: connected" : @"%@: not connected", _card.name];
 }
 
@@ -298,24 +298,30 @@ static void changed(void *menu, io_iterator_t found) {
     item.enabled = action != nil;
     return item;
 }
+// A line to read: clicking it only closes the menu. macOS greys out a disabled item, whatever color its text has
+- (NSMenuItem *)line:(NSString *)text {
+    NSMenuItem *item = [self add:text action:nil];
+    item.enabled = YES;
+    return item;
+}
 - (void)fill {
     [_item.menu removeAllItems];
     _loadItem = nil;
-    if (kPi) [self add:[@"Windfall " stringByAppendingString:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @""] action:nil];
-    [self add:[self state] action:nil];
+    if (kKernel) [self line:[@"Windfall " stringByAppendingString:[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @""]];
+    [self line:[self state]];
     if (_card.running && !_busy) {
-        _loadItem = [self add:_load ?: @"" action:nil];
+        _loadItem = [self line:_load ?: @""];
         _loadItem.hidden = !_load;
-        if (_card.programs.count) [self add:[@"In use by " stringByAppendingString:[_card.programs componentsJoinedByString:@", "]] action:nil];
-        if (!kPi) [self add:@"Mac will not sleep until Disconnected" action:nil];
+        if (_card.programs.count) [self line:[@"In use by " stringByAppendingString:[_card.programs componentsJoinedByString:@", "]]];
+        if (!kKernel) [self line:@"Mac will not sleep until Disconnected"];
     }
     if (_problem) {
-        if ([_problem containsString:@"the driver from before the update"]) [self add:@"Restart the Mac to finish Windfall's update" action:nil]; // windfall-mac's REPLUG
+        if ([_problem containsString:@"the driver from before the update"]) [self line:@"Restart the Mac to finish Windfall's update"]; // windfall-mac's REPLUG
         [self add:@"What Went Wrong…" action:@selector(explain)];
     }
     [_item.menu addItem:NSMenuItem.separatorItem];
-    if (!kPi) [self addConnect];
-    [self add:_card.running && !kPi ? @"Quit (the Card Stays Connected)" : @"Quit" action:@selector(quit)];
+    if (!kKernel) [self addConnect];
+    [self add:_card.running && !kKernel ? @"Quit (the Card Stays Connected)" : @"Quit" action:@selector(quit)];
 }
 - (void)addConnect {
     if (_card.running) [self add:@"Disconnect" action:_busy ? nil : @selector(disconnect)];
@@ -335,13 +341,13 @@ static void changed(void *menu, io_iterator_t found) {
     _loadTimer = nil;
 }
 - (void)readLoad {
-    NSString *folder = kPi ? @"/usr/local/windfall" : [self.settings stringForKey:@"Tools"];
+    NSString *folder = kKernel ? @"/usr/local/windfall" : [self.settings stringForKey:@"Tools"];
     if (_loading || _busy || !_card.running || !folder) return;
     _loading = YES;
     const BOOL nvidia = _card.vendor == 0x10de;
     NSString *tool = [folder stringByAppendingPathComponent:nvidia ? @"windfall-nvidia" : @"windfall-amdgpu"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSString *load = read_load(kPi && !nvidia ? ask_load("/var/run/windfall-load.sock") : run_load(tool));
+        NSString *load = read_load(kKernel && !nvidia ? ask_load("/var/run/windfall-load.sock") : run_load(tool));
         on_main(^{
             self->_loading = NO;
             self->_load = self->_card.running ? load : nil;

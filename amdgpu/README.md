@@ -44,9 +44,9 @@ Not to build Windfall for a Mac or to use a card that works: [an Apple silicon M
 
 ## windfall-amdgpu
 
-`windfall-amdgpu` starts the card and handles its firmware, power management and displays. It began as a display bring-up tool for a Radeon RX 460 on the Pi 5's external PCIe lane. It runs as root and drives the card's own AtomBIOS display tables through the same interpreter the kernel uses to post the card ([kernel/atom_bios.cpp](../kernel/atom_bios.cpp)).
+`windfall-amdgpu` starts the card and handles its firmware, power management and displays. It drives the card's own AtomBIOS tables through the same interpreter that the kernel uses ([kernel/atom_bios.cpp](../kernel/atom_bios.cpp)).
 
-Requirements: a kernel with `pcie1_devices.cpp` that posts the card at boot and publishes `WindfallPCIUserClient`. The user client maps the register BAR (uncached) and the VRAM BAR (write-combined) into the tool. It refuses non-root callers.
+It needs Windfall's kernel module, or its driver extension on a stock Mac, which maps the card's registers (uncached) and VRAM (write-combined) into the tool. On the Pi and the Altra only root may use those, so most commands need `sudo`. On a stock Mac they don't.
 
 ### Build
 
@@ -54,7 +54,7 @@ Requirements: a kernel with `pcie1_devices.cpp` that posts the card at boot and 
 amdgpu/build.sh
 ```
 
-The binary lands in `build/windfall-amdgpu`. Copy it to the Pi.
+The tool is `build/windfall-amdgpu`. The [packages](../docs/building.md) have it already.
 
 ### Run
 
@@ -97,7 +97,7 @@ The PRO W7700 and the RX 9070 XT (on the Altra) and the RX 6700 XT (on the Pi) d
 - On the Pi, `modeset --mode edid` picks the largest size up to 340 MHz, because the Pi's own display gets the same mode: 2560x1440 on a 4K monitor. `modeset --mode 3840x2160@60` sets 4K by hand.
 - `info` (Polaris) and `display-edid` (Navi) tell what is connected and whether the link is trained.
 - On Navi `display-watch` looks at the link once a second and trains it again when the monitor lost it, or came back on another connector. With several monitors connected, the first connector that has one gets the desktop, also when that monitor comes back later. On Polaris `desk-auto.sh` does that when a cable is plugged in.
-- Missing: 8.1 Gbit/s, compression (DSC), several monitors on one connector (MST), and audio.
+- Missing: 8.1 Gbit/s, compression (DSC), and several monitors on one connector (MST). Polaris cards send no sound.
 
 ## Extending the desktop
 
@@ -115,7 +115,9 @@ The agent waits until `gfx-init` has run after each boot, or runs it itself when
 
 ### Several monitors at once
 
-With a Pectin that has a display for each monitor (`WF_CAP_DISPLAYS`), the login item runs `windfall-amdgpu displays` instead of the mirror. Each monitor gets one of macOS's displays with its own modes, picture and pointer, up to four, so System Settings arranges or mirrors them, and they can be plugged in and out at any time. It shares `../displays/` with the Nvidia cards ([how it behaves](../nvidia/README.md)); [navi_heads.inc](navi_heads.inc) (Navi) and [polaris_heads.inc](polaris_heads.inc) (Polaris) run the display engine, and the command processor copies the pictures ([displays.hpp](displays.hpp)).
+The package needs no login item: `windfall mirror on` runs `desk-auto.sh` as root from the start of macOS, before anyone logs in.
+
+With a Pectin that has a display for each monitor (`WF_CAP_DISPLAYS`), `desk-auto.sh` runs `windfall-amdgpu displays` instead of the mirror. Each monitor gets one of macOS's displays with its own modes, picture and pointer, up to four, so System Settings arranges or mirrors them, and they can be plugged in and out at any time. It shares `../displays/` with the Nvidia cards ([how it behaves](../nvidia/README.md)); [navi_heads.inc](navi_heads.inc) (Navi) and [polaris_heads.inc](polaris_heads.inc) (Polaris) run the display engine, and the command processor copies the pictures ([displays.hpp](displays.hpp)).
 
 - After `windfall desktop on` the card draws into the monitors' buffers itself. Otherwise the Pi's GPU draws, and the card's monitors borrow the displays of the Pi's two HDMI ports, so two is the most.
 - On an Ampere Altra all of macOS's displays are for the card, so it needs `--desktop card`, and the BMC's VGA shows the first one's frames. On December 31, 2026, a Radeon Pro W5500 there drove an LG on DisplayPort and a JetKVM, both at 1920x1080, 60 Hz: separate desktops, another mode on one of them, mirroring, and display sleep worked. The same day an RX 9070 XT drove the same two monitors, with the JetKVM on HDMI and the LG at up to 3840x2160, 60 Hz. The card holds its memory clock high for two monitors, so it used 41 to 45 W idle, against 15 W with one. A pulled cable and the other cards are untested there.
@@ -124,15 +126,14 @@ With a Pectin that has a display for each monitor (`WF_CAP_DISPLAYS`), the login
 - The card's monitors stay dark until someone logs in. Sound goes to one monitor.
 - On December 30, 2026, a Radeon Pro W5500 in a Pi 5 drove a JetKVM (through a passive HDMI adapter) and an MSI G241 on DisplayPort, both at 1920x1080, 60 Hz. Display sleep, mirroring, a pulled and replugged DisplayPort cable, and a window moved at about 230 moves/s worked, both with the Pi's GPU drawing and with the card drawing the desktop on both and on the Pi's own monitor.
 - Without power management (`gfx-init --no-pm`) a monitor gets only modes up to a pixel clock of about 168 MHz, such as 1080p at 60 Hz.
-- Navi 22, 32 and 48, more than two monitors, and pulled cables have only run in the simulator so far.
+- An RX 580 in a Pi 5 ran two monitors on the card and one on the Pi's own port. Navi 22 and 32, and more than two monitors on one AMD card, have
+  only run in the simulator.
 
 ### Mirroring the Pi's desktop
 
-Where each part lives: the mirror (`desktop --scanout`, `modeset --crtc`, `desk-auto.sh`, `desk-agent.sh`)
-is Windfall's; keeping the Pi's display alive while the mirror runs is in Pectin's display driver
-(`drivers/display/display_bcm2712.cpp`), because macOS stops drawing a display it is told is gone. That last part is
-on Pectin's main branch since Dec 24, 2026 ([`e84cba8`](https://github.com/Cosmo/pectin/commit/e84cba8)). With an older
-Pectin, the Pi's HDMI port needs a monitor or an EDID emulator all the time.
+macOS stops drawing a display that is gone, so Pectin keeps the Pi's display alive while the mirror runs (main branch since
+Dec 24, 2026, [`e84cba8`](https://github.com/Cosmo/pectin/commit/e84cba8)). With an older Pectin, the Pi's HDMI port needs a
+monitor or an EDID emulator all the time.
 
 What works on a Pi 5 with it (`pectin_dual_hdmi=1` too), as tested before Pectin merged it:
 
@@ -152,31 +153,56 @@ desktop at it while HDMI0 is empty, also after `--mode 720p`. A monitor in HDMI0
 System Settings > Displays offers smaller sizes. macOS then keeps the display's timing and draws smaller frames, which an
 RX 6700 XT enlarges to the monitor's mode.
 
-Known gaps: a Polaris card doesn't enlarge them (they are in the corner), macOS cannot set another of the card monitor's
-modes, and there are no separate desktops per monitor.
-The real fix is to make the card a native
-display, an IOMobileFramebuffer service with mode setting in the kernel.
+While mirroring, a Polaris card doesn't enlarge them (they are in the corner), and macOS can't set another of the card monitor's modes. With
+[a display for each monitor](#several-monitors-at-once) it can.
 
 ## Graphics engine
 
-`gfx-test` is the first step towards acceleration. It loads the RLC, PFP, CE and ME microcode through the command processor's direct upload registers, points VMID 0 at VRAM with no page table, starts the GFX ring and checks four things:
+`gfx-test` checks the card without macOS's graphics in the way. On a Polaris card it loads the microcode, points VMID 0 at VRAM with no page table, starts the GFX ring and checks four things:
 
 1. A `SET_UCONFIG_REG` packet writes a scratch register (amdgpu's ring test).
 2. A `WRITE_DATA` packet writes a dword to VRAM.
 3. An `EVENT_WRITE_EOP` fence lands in VRAM after a cache flush.
 4. A compute shader runs: 16 workgroups of 64 lanes, dispatched from the GFX ring after the Polaris11 golden registers are applied. Each lane stores `0xC0DE0000 | id` into a VRAM buffer with a buffer instruction (test 4) and `0xF1A70000 | id` into a second buffer with a FLAT store, the kind Mesa's ACO compiler emits (test 5). The shader is hand-assembled GCN 3 code, listed in [gfx8.cpp](gfx8.cpp). If either store fails, the tool searches its VRAM work area for stray stores, then dispatches a shader that spins forever, lists its waves through the SQ debug registers and kills them.
 
-The ring, its write-back slots and the fences sit in the top 1 MiB of the VRAM aperture. The GPU never reaches system memory, so no bus mastering, GART or interrupts are involved, and completion is polled. The display keeps running.
+The ring, its write-back slots and the fences sit in the top 1 MiB of the VRAM aperture. The GPU never reaches system memory in these tests, so no bus mastering, GART or interrupts are involved, and completion is polled. The display keeps running.
 
 The microcode is loaded the way Linux loads it on Polaris: the tool starts the SMC (the card's power-management microcontroller) on its firmware, unless it is already running, then places the RLC, CE, PFP, ME and MEC images and a table of contents in VRAM and asks the SMU to load them. The first attempt wrote the microcode straight into the command processor, as amdgpu 4.14 could with `amdgpu.fw_load_type=0`, but on the RX 460 tested the microcode RAM did not keep it. `--direct` still selects that path.
 
-The microcode comes from [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware/-/tree/main/amdgpu) and is not part of pectin. Put the `polaris11_` files `rlc`, `pfp`, `ce`, `me`, `mec`, `smc`, `smc_sk`, `k_smc` and `k2_smc` (each `.bin`) in a directory and pass it with `--fw DIR` (default `./firmware`). The tool picks the SMC image from the card's PCI revision and the SMC's key setting, as amdgpu does. Polaris 10/20/30 cards (RX 470/480/570/580/590, PCI ID 0x67df or 0x6fdf) need the same set of `polaris10_` files instead; the tool picks the prefix from the PCI ID, and `--chip` overrides it. On those cards it also programs the Polaris 10 golden registers and drives all 4 shader engines.
+The microcode comes from [linux-firmware](https://gitlab.com/kernel-firmware/linux-firmware/-/tree/main/amdgpu) and is not in this repository. Put the `polaris11_` files `rlc`, `pfp`, `ce`, `me`, `mec`, `smc`, `smc_sk`, `k_smc` and `k2_smc` (each `.bin`) in a directory and pass it with `--fw DIR` (default `./firmware`). The tool picks the SMC image from the card's PCI revision and the SMC's key setting, as amdgpu does. Polaris 10/20/30 cards (RX 470/480/570/580/590, PCI ID 0x67df or 0x6fdf) need the same set of `polaris10_` files instead; the tool picks the prefix from the PCI ID, and `--chip` overrides it. On those cards it also programs the Polaris 10 golden registers and drives all 4 shader engines.
 
 ### Navi 22 (RX 6700 XT)
 
-`info`, `regs`, `post`, `modeset`, `desktop --scanout`, `mirror-off`, `display-status`, `display-edid`, `display-watch`, `gfx-status`, `gfx-test`, `fw-check`, `run-kernel`, `gfx-init` and `client-run` know this card; the other commands stop with a message. Kernels for it come from `windfall-aco --gfx 10`; a `.paco` file for the wrong generation is refused. [gfx10.cpp](gfx10.cpp) follows Linux 6.18's amdgpu: it reads the card's IP discovery table, sets up the memory hubs for VMID 0, starts the PSP's own firmware, has the PSP check and load the rest (`navy_flounder_*.bin`: `sos`, `smc`, `sdma`, `ce`, `pfp`, `me`, `mec`, `mec2`, `rlc`), waits for the RLC, then starts the GFX ring. The tests are a register write from the ring, a fence, and a wave32 compute shader whose 4096 threads each store their number. The tests stay in the first 224 MiB of VRAM, except for a second shader run 64 MiB below its end. Shaders reach all of VRAM through a page table for VMID 1, one level of 2 MiB pages, and nothing outside it. `gfx-init` then hands the ring to the kernel driver, as on Polaris. Before the ring starts, `gfx-init` gives the SMU the power table from the card's own VBIOS and turns on its engine, fabric, SoC and memory clock control, fan control and power, current and temperature limits. The SMU chooses the memory clock; `clocks --mclk-level max` holds it at its highest until the next boot, and `gfx-init --mclk-high` at every start. The memory answers nobody while its clock changes, up to 404 us, so the SMU has to wait for the display engine's permission: a mode sets the display's watermarks and tells the SMU of the display. If the mode leaves less than 413 us between two frames' fetches, as 1440p60 and 720p120 do, the clock stays at its highest, where the memory still needs pauses of up to 20 us; the SMU stops answering if the display never allows them. It also stays there with a mode that UEFI set. On the Pi 5, the free clock idles at 16 W instead of 32 W, and Geekbench 7 Metal gives 48219 instead of 90340 (one run each): after a pause of 0.3 s, short work starts at 96 MHz and takes about three times as long. GFXOFF, deep sleep and PCIe link levels stay off. `--no-pm` keeps the boot clocks (500 MHz engine), `--power-limit W` and `--sclk-max MHZ` lower the card's limits, `power` starts it later, and `clocks` prints clocks, watts, temperatures and the fan (`--sclk MHZ` holds the engine clock, 0 releases it; `--mclk-level auto` lets the memory clock drop, `max` holds it again). The page table also maps the host window at its bus address (snooped) and VRAM's first 2 GiB at their offset, for 32-bit addresses; address 0 stays unmapped. `gfx-init` posts the card first if nothing has. `gfx-init --card FILE` writes what radeonsi has to know about the card.
+These commands know this card: `info`, `regs`, `post`, `modeset`, `desktop --scanout`, `mirror-off`, `display-status`, `display-edid`, `display-watch`, `gfx-status`, `gfx-test`, `fw-check`, `run-kernel`, `gfx-init` and `client-run`. The others stop with a message. Kernels for it come from `windfall-aco --gfx 10`; a `.paco` file for the wrong generation is refused.
 
-`modeset` shows a test pattern (VRAM +16 MiB) in the mode UEFI set. Starting the PSP only switches UEFI's timing generator off, so pointing the pipe at our surface and setting OTG_MASTER_EN brings the picture back. If UEFI set no mode (no monitor at power-on), or with `--own-mode`, it sets 1920x1080 at 60 Hz itself through AMD's display firmware (`navy_flounder_dmcub.bin`), and a monitor connected later shows the desktop. On the Pi, a plain `modeset` sets the monitor's best mode up to 340 MHz instead, and any mode set there also becomes the desktop's size while the Pi's own HDMI0 is empty. `--mode WxH[@HZ]` sets any mode that `display-edid` lists: up to 340 MHz over plain HDMI, and up to 600 MHz (3840x2160 at 60 Hz) with HDMI 2.0 scrambling. Modes above about 160 MHz need the display clock control that `gfx-init` turns on. `display-status` prints the display's registers and changes nothing.
+**Start.** [gfx10.cpp](gfx10.cpp) follows Linux 6.18's amdgpu:
+
+1. It reads the card's IP discovery table and sets up the memory hubs for VMID 0.
+2. It starts the PSP's own firmware, which checks and loads the rest (`navy_flounder_*.bin`: `sos`, `smc`, `sdma`, `ce`, `pfp`, `me`, `mec`, `mec2`, `rlc`).
+3. It waits for the RLC, then starts the GFX ring.
+
+The tests are a register write from the ring, a fence, and a wave32 compute shader whose 4096 threads each store their number. They stay in the first 224 MiB of VRAM, except for a second shader run 64 MiB below its end. `gfx-init` posts the card first if nothing has, and then hands the ring to the kernel driver, as on Polaris. `gfx-init --card FILE` writes what radeonsi has to know about the card.
+
+**Memory.** Shaders reach all of VRAM through a page table for VMID 1, one level of 2 MiB pages. It also maps the host window at its bus address (snooped) and VRAM's first 2 GiB at their offset, for 32-bit addresses. Address 0 stays unmapped.
+
+**Power.** Before the ring starts, `gfx-init` gives the SMU the power table from the card's own VBIOS, and turns on its engine, fabric, SoC and memory clock control, fan control and its power, current and temperature limits. GFXOFF, deep sleep and PCIe link levels stay off.
+
+| Option | |
+|---|---|
+| `gfx-init --no-pm` | Keeps the boot clocks (500 MHz engine). `power` starts the power management later |
+| `--power-limit W`, `--sclk-max MHZ` | Lower the card's limits |
+| `clocks` | Prints clocks, watts, temperatures and the fan |
+| `clocks --sclk MHZ` | Holds the engine clock, 0 releases it |
+| `clocks --mclk-level max` | Holds the memory clock at its highest until the next boot, `auto` lets it drop again |
+| `gfx-init --mclk-high` | Holds it at every start |
+
+**Memory clock.** The SMU chooses it. The memory answers nobody while its clock changes, up to 404 us, so the SMU has to wait for the display engine's permission: a mode sets the display's watermarks and tells the SMU of the display.
+
+- If the mode leaves less than 413 us between two frames' fetches, as 1440p60 and 720p120 do, or if UEFI set it, the clock stays at its highest.
+- There the memory still needs pauses of up to 20 us. The SMU stops answering if the display never allows them.
+- On the Pi 5, the free clock idles at 16 W instead of 32 W, and Geekbench 7 Metal gives 48219 instead of 90340 (one run each): after a pause of 0.3 s, short work starts at 96 MHz and takes about three times as long.
+
+**Displays.** `modeset` shows a test pattern (VRAM +16 MiB) in the mode UEFI set. Starting the PSP only switches UEFI's timing generator off, so pointing the pipe at our surface and setting OTG_MASTER_EN brings the picture back. If UEFI set no mode (no monitor at power-on), or with `--own-mode`, it sets 1920x1080 at 60 Hz itself through AMD's display firmware (`navy_flounder_dmcub.bin`), and a monitor connected later shows the desktop. On the Pi, a plain `modeset` sets the monitor's best mode up to 340 MHz instead, and any mode set there also becomes the desktop's size while the Pi's own HDMI0 is empty. `--mode WxH[@HZ]` sets any mode that `display-edid` lists: up to 340 MHz over plain HDMI, and up to 600 MHz (3840x2160 at 60 Hz) with HDMI 2.0 scrambling. Modes above about 160 MHz need the display clock control that `gfx-init` turns on. `display-status` prints the display's registers and changes nothing.
 
 `display-watch` keeps running: it offers the modes of each monitor that is connected to macOS, sets the one macOS picks, and has the card enlarge the frames when macOS draws smaller ones. On the RX 6700 XT, 1920x1080 at 60 and 120 Hz, 1280x720 at 120 Hz, 3440x1440 at 60 Hz, 3840x2160 at 30 Hz and enlarged 800x600 to 1600x900 have run (macos-on-ampere `navi-si-43`). The 120 Hz 1080p, 3440x1440 and 4K modes ran on an EDID emulator, so only the card's registers and the VGA copy confirm them. 4K at 60 Hz, the only one that needs scrambling, is untested on hardware.
 
@@ -207,7 +233,7 @@ What the first card showed:
 
 `--fw` needs these linux-firmware files: `psp_13_0_10_sos`, `smu_13_0_10`, `sdma_6_0_3` and `gc_11_0_3_` `pfp`, `me`, `mec`, `mes_2`, `mes1`, `imu` and `rlc`, and `dcn_3_2_0_dmcub` for the display (each `.bin`).
 
-#### Video encoder and decoder
+### Video encoder and decoder
 
 `sudo windfall-amdgpu video` starts the card's video block (VCN 2.0 on Navi 14, 4.0 on Navi 32, 5.0 on Navi 48, UVD 6.3 and VCE 3.4 on Polaris) for the first program that asks and shares it over a Unix
 socket ([video/protocol.hpp](../video/protocol.hpp)). To try it without VideoToolbox, with raw frames:
@@ -297,21 +323,30 @@ An RX 9070 XT runs under macOS on an Ampere Altra (2026-12-24, `navi48-mac-1` to
 
 It runs on a Raspberry Pi 5 too (2026-12-28): the desktop at 1920x1080 over HDMI and DisplayPort with a hardware pointer, sound over HDMI, Metal compute and apps' windows, at 12 to 15 W idle. There `gfx-init` runs the card's VBIOS first.
 
+## Card recording
+
+To draw the desktop on a Polaris card, Windfall needs answers recorded once from Linux's amdgpu with the same card model. `harness/astra-polaris record` in macos-on-ampere writes `build/polaris/DEVICE-REV.rec`, which works on both hosts. RDNA cards need none. Don't commit recordings, firmware or VBIOS dumps.
+
 ## Metal kernels
 
-`windfall-aco` compiles a Metal kernel for the card: Pectin's own AIR translator ([air2nir.c](../compiler/air2nir.c)) turns the kernel's AIR into NIR, and Mesa's ACO compiler, the back end of the RADV Vulkan driver, turns that into GCN 3 machine code. It runs on the Mac, at build time:
+`windfall-aco` compiles a Metal kernel for the card: Windfall's AIR translator ([air2nir.c](../compiler/air2nir.c)) turns the kernel's AIR into NIR, and Mesa's ACO compiler, the back end of the RADV Vulkan driver, turns that into machine code. The Metal plug-in does the same at run time, with the same code as a library.
 
-```
+```sh
 aco/build.sh
 build/windfall-aco/windfall-aco --builtin fill_buffer -o fill.paco
 ```
 
-The build uses the same pinned Mesa archive and patches as [third_party/mesa/build.sh](../../../third_party/mesa/build.sh), plus [amd-compiler.patch](../mesa/patches/amd-compiler.patch), which builds ACO and its support libraries without libdrm. It unpacks and builds them in `build/windfall-aco`, so the Metal plug-in's own Mesa build is untouched. LLVM comes from Homebrew, as for `graphics/build.sh`. `--air FILE --kernel NAME` compiles a kernel from an AIR file instead of the built-in one, `--local X,Y,Z` sets the threadgroup size (default 64,1,1), and `--nir` and `--disasm` print the NIR and the machine code.
+| Option | |
+|---|---|
+| `--gfx N` | The card's generation: 8 (the default), 10.1, 10, 11 or 12 |
+| `--air FILE --kernel NAME` | A kernel from an AIR file instead of a built-in one |
+| `--local X,Y,Z` | The threadgroup size, 64,1,1 by default. It is fixed at compile time |
+| `--nir`, `--disasm` | Print the NIR and the machine code |
 
-The kernel ABI, in [paco.h](paco.h): buffers bound at Metal `[[buffer(n)]]` slots become global memory accesses through a binding table whose VRAM address the kernel receives in its first two user SGPRs, followed by the grid size in threadgroups. Textures, samplers, threadgroup buffers and imageblocks are not supported yet, and the threadgroup size is fixed at compile time.
+The build takes a pinned Mesa archive with the patches in [mesa/patches](../mesa/patches), and LLVM from Homebrew. The kernel ABI is in [paco.h](paco.h): a kernel gets the address of a table with its buffers, textures and samplers in its first two user SGPRs, followed by the size of the grid.
 
-`run-kernel` loads the result into the work area next to the ring and checks it. The `fill-buffer` check runs Pectin's `pectin_fill_buffer` kernel (what `-[MTLBlitCommandEncoder fillBuffer:range:value:]` uses) over eight byte ranges, from single bytes at odd offsets to 64 KiB, and compares every byte of a 128 KiB window with the expected result, so stray writes outside the range count as failures too. `--check copy-bytes` does the same for the `copy_bytes` kernel.
+`run-kernel` loads the result into the work area next to the ring and checks it. The `fill-buffer` check runs the kernel that `-[MTLBlitCommandEncoder fillBuffer:range:value:]` uses over eight byte ranges, from single bytes at odd offsets to 64 KiB, and compares every byte of a 128 KiB window with the expected result, so stray writes outside the range count as failures too. `--check copy-bytes` does the same for the `copy_bytes` kernel.
 
 ## Safety
 
-The tool writes display-engine registers and runs VBIOS tables with no kernel driver arbitrating. A bad sequence can hang the card; if that happens, power-cycle the Pi and the GPU dock. It never enables bus mastering. `gfx-test` starts the command processor; a hung CP also needs a power cycle.
+The tool writes display-engine registers and runs VBIOS tables with no kernel driver arbitrating. A bad sequence can hang the card; if that happens, power-cycle the computer and the GPU dock. The Pi's kernel module lets an AMD card reach the Pi's memory (bus mastering) from boot on. On the other hosts a Navi card can't until `gfx-init` hands its ring to the kernel.

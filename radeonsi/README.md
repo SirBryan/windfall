@@ -7,7 +7,7 @@ Mesa's radeonsi for macOS over Windfall's kernel module, and the desktop rendere
 WindowServer → Metal plug-in (renderer/metal/MalumAltraMetal.m) → shared ring → malum_gpud → AIR to NIR → radeonsi → card
 ```
 
-`build.sh mac` (a Mac with the Command Line Tools) or `build.sh zig` (Linux, no Apple SDK) builds `si_probe`, the check. `../renderer/build.sh` with the same modes also builds the renderer and `rec_replay`. The README's [Changes to Mesa we carry](../README.md) lists the patches. `mesa.patch` is not among them: it is for Malum's llvmpipe renderer (Mesa `a2ca0acb`), which macos-on-ampere builds, and which also uses `air.patch` and `air-textures.patch`.
+`build.sh mac` (a Mac with the Command Line Tools) or `build.sh zig` (Linux, no Apple SDK) builds `si_probe`, the check. `../renderer/build.sh` with the same modes also builds the renderer and `rec_replay`. [Changes to Mesa we carry](#changes-to-mesa-we-carry) lists the patches. `mesa.patch` is not among them: it is for Malum's llvmpipe renderer (Mesa `a2ca0acb`), which macos-on-ampere builds, and which also uses `air.patch` and `air-textures.patch`.
 
 ## Testing the renderer
 
@@ -37,7 +37,7 @@ Metal names textures, samplers and images by index and radeonsi by variable, as 
 - GTT is a block of the kext's host window: RAM below 4 GiB that the GPU reaches through its MC's AGP aperture (GPU address = physical address), mapped cached since the GPU's DMA snoops the CPU's caches. The kext clears the GPU's PCIe Enable No Snoop: with VMID 0 nothing marks a page snooped, and No-Snoop reads miss the CPU's writes. Buffers that need a 32-bit address could stay in VRAM; by default they live in the window instead (`address32_hi` 0), since in VRAM the desktop hangs (boots 30-34, 38); `AC_WINDFALL_LOW32=0` puts them back. `test/host_dma.c` checks the window without Mesa.
 - The shim writes the whole tile-mode table at start-up (as root), even entries that already read right: until they are written again, the CB writes 1D-tiled render targets linearly (boot 38).
 - CPU stores to the VRAM aperture are posted; the shim reads the aperture back before each submission so the GPU sees them.
-- `test/move.js` (osascript -l JavaScript, as the logged-in user): the scripted window-move rate in docs/METRICS.md.
+- `test/move.js` (osascript -l JavaScript, as the logged-in user): the scripted window-move rate in macos-on-ampere's metrics.
 - `test/scroll.html` (open in Safari): a page that scrolls itself and shows its own fps, worst frame and frames over 25 ms in its title. Compare with the renderer's `present times` line, which also counts gaps over 25/50/100 ms and the longest; the next line, `requests a frame`, gives the draws, textures, passes and copies per present and their bytes.
 - How requests travel (`malum_gpu_proto.h`), each part negotiated at `MG_HELLO`, so a renderer and plug-in of different builds still talk:
   - `MG_CAP_RING`: after the hello, requests go through `/private/tmp/malum-gpu.ring`, a 32 MB shared ring; the FIFO only tells the renderer that the client has gone. XNU's FIFO holds 8 KB, so a frame of 1.3 MB cost ~160 sleeps and wakes (Safari: 13 ms a frame).
@@ -53,7 +53,7 @@ Metal names textures, samplers and images by index and radeonsi by variable, as 
 - On a host whose GPU doesn't snoop the CPU's caches (Pi 5), each submission flushes only the host-memory buffers on its list. `AC_WINDFALL_SYNC_ALL=1` flushes the whole GTT block each time, to compare.
 - `mac_stubs.c` fails the libelf, legacy radeon and dma-buf calls radeonsi links against but never makes here.
 
-`test/si_probe.c` is the check. Built for Linux (macos-on-ampere does), it also records a card. DCC and 2D tiling are off by default because they still fail on macOS but not on Linux; see the bring-up log, boots 17-21.
+`test/si_probe.c` is the check. Built for Linux (macos-on-ampere does), it also records a card. DCC and 2D tiling are off by default because they still fail on macOS but not on Linux.
 
 ## Navi 22 (RX 6700 XT)
 

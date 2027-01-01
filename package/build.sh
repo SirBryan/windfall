@@ -11,7 +11,7 @@ PROJECT="$(cd "$HERE/.." && pwd)"
 [ "$(uname)" = Darwin ] || { echo "Run it on a Mac" >&2; exit 1; }
 export PATH="/opt/homebrew/opt/llvm/bin:/opt/homebrew/opt/lld/bin:/opt/homebrew/opt/bison/bin:/opt/homebrew/opt/flex/bin:$PATH"
 OUT="$PROJECT/build/windfall-pi5"
-VERSION="$(cd "$PROJECT" && git describe --always --dirty --tags 2>/dev/null || echo unknown)"
+VERSION="$(cd "$PROJECT" && git describe --always --dirty --tags --match 'v[0-9]*' 2>/dev/null || echo unknown)"
 rm -rf "${PROJECT:?}/build/windfall-pi5"
 mkdir -p "$OUT"
 "$PROJECT/hosts/pi5/build.sh" "$PROJECT/build/pi5-module"
@@ -32,11 +32,11 @@ if [ "${1:-}" != --no-desktop ]; then
         echo "without the renderer for Nvidia cards: it needs brew install rust bindgen cbindgen libclc spirv-llvm-translator spirv-tools bison flex"
     fi
 fi
-"$PROJECT/hosts/mac/app/build.sh" "$OUT/Windfall.app" "$VERSION" "$(date -u +%Y%m%d.%-H.%-M)" -DWINDFALL_PI5
+"$PROJECT/hosts/mac/app/build.sh" "$OUT/Windfall.app" "$VERSION" "$(date -u +%Y%m%d.%-H.%-M)" -DWINDFALL_KERNEL
 codesign --force --sign - --timestamp=none "$OUT/Windfall.app" # without the Mac's entitlements: no driver extension here
 xcrun clang -arch arm64 -mmacosx-version-min=14.0 -std=gnu11 -O2 -Wall -Wextra -Werror -I"$PROJECT/include" \
     "$HERE/windfall-image.c" -o "$OUT/windfall-image"
-cp "$PROJECT/build/pi5-module/windfall-kernel.so" "$HERE/windfall" "$HERE/firmware.sha256" \
+cp "$PROJECT/build/pi5-module/windfall-kernel.so" "$HERE/windfall" "$HERE"/org.windfall.*.plist "$HERE/firmware.sha256" \
     "$PROJECT/renderer/desktop/windfall-desktop" "$PROJECT/amdgpu/desk-agent.sh" "$PROJECT/amdgpu/desk-auto.sh" \
     "$PROJECT/build/windfall-metal/windfall-metal-test" "$PROJECT/LICENSE" "$PROJECT/LICENSE-MIT" "$OUT/"
 cp -R "$PROJECT/build/windfall-metal/WindfallMetal.bundle" "$PROJECT/build/addon-desktop/AddonDesktop.bundle" "$OUT/"

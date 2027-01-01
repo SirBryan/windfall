@@ -345,7 +345,8 @@ static void late_wait(uint32_t n) {
 }
 /* the place for the next one, or NULL: nothing can come later */
 static struct late *late_next(void) {
-    if (!late_sent) {
+    static int ready;
+    if (!ready) {
         pthread_t thread;
         for (int i = 0; i < LATES + LATE_SETS * LATE_PICS; i++) {
             struct rwa_picture **p = i < LATES ? &lates[i].only : &late_sets[(i - LATES) / LATE_PICS].pic[(i - LATES) % LATE_PICS];
@@ -353,6 +354,7 @@ static struct late *late_next(void) {
         }
         if (pthread_create(&thread, NULL, late_thread, NULL)) return late_on = 0, NULL;
         pthread_detach(thread);
+        ready = 1;
     }
     late_wait(late_sent + 1 - LATES); /* the one that had this place */
     struct late *l = &lates[(late_sent + 1) % LATES];
@@ -3436,7 +3438,8 @@ static int run(const struct ma_cmd *c, const uint8_t *end) {
         [MA_MESHES] = sizeof(struct ma_meshes), [MA_VIEWPORTS] = sizeof(struct ma_viewports),
         [MA_RATES] = sizeof(struct ma_rates),
         [MA_FAR_TEXTURE] = sizeof(struct ma_far_texture), [MA_SHOW] = sizeof(struct ma_show),
-        [MA_MAPPED] = sizeof(struct ma_mapped), [MA_BARRIER] = sizeof *c, [MA_BRING] = sizeof(struct ma_bring)};
+        [MA_MAPPED] = sizeof(struct ma_mapped), [MA_BARRIER] = sizeof *c, [MA_BRING] = sizeof(struct ma_bring),
+        [MA_CRASH] = sizeof *c};
     name_no("command ", c->type);
     commands++;
     if (c->type > MA_LAST || !c->type || (size_t)(end - (const uint8_t *)c) < least[c->type]) return bad("a malformed command");
@@ -3545,6 +3548,7 @@ static int run(const struct ma_cmd *c, const uint8_t *end) {
     }
     case MA_SHOW: return show(v);
     case MA_BRING: return bring(v);
+    case MA_CRASH: return raise(SIGKILL);
     case MA_BARRIER: return 0;
     case MA_MAPPED: {
         const struct ma_mapped *m = v;
@@ -3623,6 +3627,7 @@ static int serve(char **argv, uint32_t id, const char *record, int opened) {
     ctl = (void *)m.p;
     data = m.p + MA_DATA;
     uint32_t done = ctl->rep;
+    late_sent = late_came = late_ended = ctl->came; /* not 0 after another renderer, whose numbers the app may still wait for */
     pid_t app = (pid_t)ctl->pid;
     if (!opened && open_device()) {
         printf("app %d: device_open: %s\n", (int)app, why);

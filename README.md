@@ -98,7 +98,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr align="center">
-      <td align="left">Multi-display <sup>7</sup></td>
+      <td align="left">Multi-display <sup>2</sup></td>
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
@@ -112,7 +112,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>➖</td>
     </tr>
     <tr align="center">
-      <td align="left">Mirroring <sup>2</sup></td>
+      <td align="left">Mirroring <sup>3</sup></td>
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
@@ -126,7 +126,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>➖</td>
     </tr>
     <tr align="center">
-      <td align="left">Sound over HDMI and DisplayPort <sup>6</sup></td>
+      <td align="left">Sound over HDMI and DisplayPort <sup>4</sup></td>
       <td>➖</td>
       <td>➖</td>
       <td>Untested</td>
@@ -185,7 +185,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr align="center">
-      <td align="left">Metal graphics in apps <sup>3</sup></td>
+      <td align="left">Metal graphics in apps <sup>5</sup></td>
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
@@ -199,7 +199,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr align="center">
-      <td align="left">Metal ray tracing in apps <sup>4</sup></td>
+      <td align="left">Metal ray tracing in apps <sup>6</sup></td>
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -213,7 +213,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
     </tr>
     <tr align="center">
-      <td align="left">Metal ray tracing on the card's ray tracing hardware <sup>9</sup></td>
+      <td align="left">Metal ray tracing on the card's ray tracing hardware <sup>7</sup></td>
       <td></td>
       <td></td>
       <td></td>
@@ -241,12 +241,12 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
     </tr>
     <tr align="center">
-      <td align="left">Blender's Cycles <sup>10</sup></td>
+      <td align="left">Blender's Cycles <sup>8</sup></td>
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
-      <td>Untested</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
@@ -255,7 +255,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr align="center">
-      <td align="left">WebGL in Safari <sup>11</sup></td>
+      <td align="left">WebGL in Safari <sup>9</sup></td>
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -272,7 +272,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <th colspan="12" align="left">Video</th>
     </tr>
     <tr align="center">
-      <td align="left">Hardware video encoder <sup>5</sup></td>
+      <td align="left">Hardware video encoder <sup>10</sup></td>
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
@@ -286,7 +286,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr align="center">
-      <td align="left">Hardware video decoder <sup>5</sup></td>
+      <td align="left">Hardware video decoder <sup>10</sup></td>
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
@@ -306,7 +306,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td align="left">Clock, power and fan control</td>
       <td>✅</td>
       <td>✅</td>
-      <td>✅ <sup>8</sup></td>
+      <td>✅ <sup>11</sup></td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -324,17 +324,17 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
 <details>
 <summary>View Footnotes</summary>
 
-<sup>1</sup> The Radeon Pro W5500, the PRO W7700, the RTX A2000, the RTX A4000 and the RTX PRO 6000 have only DisplayPort connectors. An HDMI monitor needs a passive adapter.<br>
-<sup>2</sup> On the Raspberry Pi 5, and with HDMI and DisplayPort at 1920x1080 on the Ampere Altra.<br>
-<sup>3</sup> On the Ampere Altra. On the Raspberry Pi 5, the Pi's own GPU draws apps' Metal graphics, except in apps named with [`windfall apps`](package/README.md#apps-drawn-by-the-card) (tested with Maps on the PRO W7700 and with games on an RX 580, a Radeon Pro W5500, an RTX 3060, an RTX A2000, an RTX A4000 and an RTX 3080 Ti).<br>
-<sup>4</sup> Intersectors and ray queries over triangles, bounding boxes and instances. The shader follows the ray itself, so it needs no ray tracing hardware and uses none. Not supported: motion and curves.<br>
-<sup>5</sup> H.264 and HEVC, in programs started with [`windfall video`](package/README.md#video-encoding-and-decoding). The RX 580, the Radeon Pro W5500, the PRO W7700, the RTX 3060 and the RTX 3080 Ti on the Raspberry Pi 5, the RX 9070 XT and the RTX PRO 6000 on the Ampere Altra, the RTX A2000 and the RTX A4000 on both. On the M4 Mac mini, the RX 9070 XT, the PRO W7700 and the RTX 3080 Ti, with [`windfall-mac video`](hosts/mac/README.md#video-encoding-and-decoding). The encoder is VCE on Polaris, VCN on newer AMD cards and NVENC on Nvidia. The decoder is UVD on Polaris, VCN on newer AMD cards and NVDEC on Nvidia.<br>
-<sup>6</sup> On the Raspberry Pi 5. The RTX PRO 6000 on the Ampere Altra, over DisplayPort, and the RTX A2000 and the RTX A4000 on both.<br>
-<sup>7</sup> A desktop of its own on every port. Up to six displays on the Raspberry Pi 5: four on the card and two on the Pi's own HDMI ports, all drawn by the card. Arrange or mirror them in System Settings, and plug them in and out while macOS runs. Needs a Pectin that has a display for each monitor ([details](nvidia/README.md)). Tested with four at once: three on the card, one of them at 144 Hz, and one on the Pi's own HDMI port. The RTX 3080 Ti, the RX 580 and the Radeon Pro W5500 ran two on the card and one on the Pi's own port. On the Ampere Altra, the Radeon Pro W5500 and the RX 9070 XT ran two. The other AMD cards use the same code ([details](amdgpu/README.md#several-monitors-at-once)).<br>
-<sup>8</sup> The Radeon Pro W5500 starts with 750 mV as its lowest engine voltage instead of its own table's 700, which one card needs ([details](amdgpu/README.md#navi-14-radeon-pro-w5500)).<br>
-<sup>9</sup> In kernels, on Windfall's compute-only Metal device, for Blender's Cycles for example. Curves and motion work, ray queries don't ([details](metal/README.md)).<br>
-<sup>10</sup> [Results](https://windfall.jeffgeerling.com/). Blender 4.2 needs the settings and the changed kernel source that [`blender-bench.sh`](docs/charts/blender-bench.sh) applies. Blender's own window works on the RX 9070 XT and the RTX A4000, EEVEE on the RTX A4000.<br>
-<sup>11</sup> On the Ampere Altra. On the Raspberry Pi 5, the Pi's own GPU draws Safari.
+<sup>1</sup> The card has only DisplayPort connectors. An HDMI monitor needs a passive adapter.<br>
+<sup>2</sup> A desktop of its own on every port, arranged in System Settings. Up to six displays on the Raspberry Pi 5: four on the card and two on the Pi's own ports. Tested with four at once. On the Ampere Altra, two at once ran on the Radeon Pro W5500 and the RX 9070 XT. Details for [AMD](amdgpu/README.md#several-monitors-at-once) and [Nvidia](nvidia/README.md#several-monitors-at-once).<br>
+<sup>3</sup> On the Raspberry Pi 5, and with HDMI and DisplayPort at 1920x1080 on the Ampere Altra.<br>
+<sup>4</sup> On the Raspberry Pi 5, and on the Ampere Altra with the RTX A2000, RTX A4000 and RTX PRO 6000 ([details](package/README.md#sound)).<br>
+<sup>5</sup> On the Ampere Altra. On the Raspberry Pi 5, the card draws only the apps that you name with [`windfall apps`](package/README.md#apps-drawn-by-the-card).<br>
+<sup>6</sup> Intersectors and ray queries over triangles, bounding boxes and instances, computed in the shader. Not supported: motion and curves.<br>
+<sup>7</sup> In compute kernels, such as those of Blender's Cycles. Curves and motion work, ray queries don't ([details](metal/README.md#ray-tracing)).<br>
+<sup>8</sup> Blender 4.2, with the settings and the changed kernel source that [`blender-bench.sh`](docs/charts/blender-bench.sh) applies. Blender's own window works on the RX 9070 XT and the RTX A4000, EEVEE on the RTX A4000.<br>
+<sup>9</sup> On the Ampere Altra. On the Raspberry Pi 5, the Pi's own GPU draws Safari.<br>
+<sup>10</sup> H.264 and HEVC, in programs started with [`windfall video`](package/README.md#video-encoding-and-decoding), or [`windfall-mac video`](hosts/mac/README.md#video-encoding-and-decoding) on a Mac.<br>
+<sup>11</sup> Windfall raises the lowest engine voltage to 750 mV, which one card needs ([details](amdgpu/README.md#navi-14-radeon-pro-w5500)).
 
 </details>
 
@@ -342,21 +342,21 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
 
 macOS has no AMD or Nvidia driver on Apple silicon. With the card in a Thunderbolt or USB4 dock, Windfall's [driver extension](hosts/mac) gives the Mac Metal compute on it ([how to install it](#apple-silicon-mac-thunderbolt-or-usb4-dock)). Tested on an M4 Mac mini.
 
-| | RX 460 | RX 580 | RX 6700 XT | PRO W7700 | RX 9070 XT | RTX 3060 | RTX A2000 | RTX PRO 6000 Blackwell |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Metal compute | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| llama.cpp <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Geekbench 7 <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Multi-GPU acceleration <sup>2</sup> | Untested | Untested | Untested | Untested | ✅ | Untested | ✅ | Untested |
-| 3D apps <sup>3</sup> | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Hardware video encoding and decoding <sup>4</sup> | ➖ | ➖ | ➖ | ✅ | ✅ | ➖ | ➖ | ➖ |
-| Blender's Cycles | Untested | Untested | Untested | ✅ | ✅ | Untested | Untested | ✅ |
-| Listed as a GPU in apps <sup>5</sup> | Untested | Untested | Untested | Untested | Untested | Untested | ✅ | Untested |
-| Mac GPU display on eGPU port | Untested | Untested | Untested | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Desktop drawn by the card <sup>6</sup> | ➖ | ➖ | ➖ | ➖ | ➖ | Trial | Trial | Trial |
-| eGPU hotplug | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Sleep <sup>7</sup> | Untested | Untested | Untested | Untested | Untested | Untested | ➖ | Untested |
-| Works with SIP on <sup>8</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ✅ |
+| | RX 460 | RX 580 | RX 6700 XT | PRO W7700 | RX 9070 XT | RTX 3060 | RTX A2000 | RTX 3080 Ti | RTX PRO 6000 Blackwell |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Metal compute | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| llama.cpp <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Geekbench 7 <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Multi-GPU acceleration <sup>2</sup> | Untested | Untested | Untested | Untested | ✅ | Untested | ✅ | Untested | Untested |
+| 3D apps <sup>3</sup> | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Hardware video encoding and decoding <sup>4</sup> | ➖ | ➖ | ➖ | ✅ | ✅ | Untested | Untested | ✅ | Untested |
+| Blender's Cycles | Untested | Untested | Untested | ✅ | ✅ | Untested | Untested | ✅ | ✅ |
+| Listed as a GPU in apps <sup>5</sup> | Untested | Untested | Untested | Untested | Untested | Untested | ✅ | Untested | Untested |
+| Mac GPU display on eGPU port | Untested | Untested | Untested | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Desktop drawn by the card <sup>6</sup> | ➖ | ➖ | ➖ | ➖ | ➖ | Trial | Trial | Untested | Trial |
+| eGPU hotplug | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
+| Sleep <sup>7</sup> | Untested | Untested | Untested | Untested | Untested | Untested | ➖ | Untested | Untested |
+| Works with SIP on <sup>8</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ✅ |
 
 ✅ works, ➖ not working yet.
 
@@ -398,7 +398,7 @@ Apple hasn't signed the driver, so macOS loads it only with System Integrity Pro
 
 #### 2. Install Windfall
 
-Download the [latest release](https://github.com/geerlingguy/windfall/releases/latest) (or [build the package yourself](#build-the-mac-package)) and install it. Windfall keeps using this folder, so put it where it can stay:
+Download the [latest release](https://github.com/geerlingguy/windfall/releases/latest) (or [build the package yourself](docs/building.md#mac-package)) and install it. Windfall keeps using this folder, so put it where it can stay:
 
 ```sh
 cd ~
@@ -421,7 +421,7 @@ Windfall's icon, a fan in a box, is now in the menu bar. It first asks if it sho
 Switch the dock's power on and plug it into the Mac. If you chose to connect by hand, click the icon, then **Connect**.
 
 - **Nvidia cards** download their firmware at the first start, so the Mac has to be online.
-- **Some AMD cards** require a VBIOS to be manually selected. Windfall asks for it if so: [how to get the file](#save-the-cards-vbios).
+- **Some AMD cards** require a VBIOS to be manually selected. Windfall asks for it if so: [how to get the file](hosts/mac/README.md#save-the-cards-vbios).
 
 The box in the menu bar is filled while the card is connected, and the menu shows how busy the card is and its temperature. Check that everything works:
 
@@ -456,43 +456,6 @@ Apps don't see the card by themselves. Start them through `windfall-mac`, or let
 
 [hosts/mac/README.md](hosts/mac/README.md) has the details.
 
-#### Save the card's VBIOS
-
-Skip this unless Windfall asks for the file.
-
-The VBIOS is a small chip on the card with the card's own settings, such as its power limits and ports. Windfall reads it from the card. If that fails, it needs a copy, which you can save on a Linux computer with the card in it:
-
-1. Find the card's address, such as `0000:03:00.0`:
-
-   ```sh
-   lspci -D | grep -i vga
-   ```
-
-2. As root, save the VBIOS:
-
-   ```sh
-   cd /sys/bus/pci/devices/0000:03:00.0    # your card's address
-   echo 1 > rom
-   cat rom > /root/vbios.bin
-   echo 0 > rom
-   ```
-
-3. Copy `vbios.bin` to the Mac, click **Connect** in Windfall's menu, then **Choose File…**. Windfall keeps a copy, so it asks only once for each card.
-
-Use the file of your own card: another model's can have the wrong settings.
-
-#### Build the Mac package
-
-On an Apple silicon Mac with Xcode (the Command Line Tools aren't enough):
-
-```sh
-brew install llvm lld meson ninja rust bindgen cbindgen    # the last three only for Nvidia cards
-python3 -m pip install --user --break-system-packages mako pyyaml packaging
-hosts/mac/package.sh        # build/windfall-mac.tar.gz
-```
-
-This leaves out `draw`. `hosts/mac/package.sh --3d` includes it and needs [more tools](hosts/mac/package.sh).
-
 ### Raspberry Pi 5 (Pectin or Malum)
 
 You need:
@@ -526,7 +489,7 @@ Windfall's icon, a fan in a box, is in the menu bar after the restart. The box i
 | Update Windfall | `install` from the new package, then restart |
 | Put it back after a Pectin or Malum update | `sudo windfall install`, then restart |
 | Show the desktop on the card's HDMI port | `sudo windfall mirror on` |
-| Let the card draw the desktop (needs a [recording](#card-recording); keep the mirror on) | `sudo windfall desktop card.rec pipelines.bin`, then restart |
+| Let the card draw the desktop (needs a [recording](amdgpu/README.md#card-recording); keep the mirror on) | `sudo windfall desktop card.rec pipelines.bin`, then restart |
 | The same on a Radeon Pro W5500, RX 6700 XT, PRO W7700 or RX 9070 XT, which need no recording | `sudo windfall desktop on`, then restart |
 | Let the card draw an app, such as Maps | `sudo windfall apps Maps`, then open it again |
 | Encode video on an RX 580, Radeon Pro W5500, PRO W7700, RX 9070 XT, RTX 3060, RTX A2000, RTX A4000, RTX 3080 Ti or RTX PRO 6000 | `windfall video ffmpeg -i in.mp4 -c:v hevc_videotoolbox -b:v 8M out.mp4` |
@@ -538,30 +501,7 @@ If macOS doesn't start, add `windfall=0` to `cmdline.txt` on the BOOT volume fro
 
 ### Ampere Altra (Malum)
 
-Start from an Altra that already boots macOS with [macos-on-ampere](https://github.com/geerlingguy/macos-on-ampere). From the control machine, with the Altra running Linux and `amdgpu` loaded:
-
-```sh
-git submodule update --init malum/windfall
-harness/astra-machine NAME SERIAL USB GPU    # adds the card's PCI address and BARs to the machine's config
-harness/astra-gpu                            # the renderer without the card (llvmpipe) and the toolchain
-harness/astra-polaris record                 # the card's recording, once per card (Polaris only)
-harness/astra-polaris build                  # everything from Windfall, and the firmware from linux-firmware
-harness/astra-pack --macos --desktop         # a boot payload that trusts the new Metal bundle
-```
-
-Boot that payload, then with macOS running:
-
-```sh
-harness/astra-polaris install
-harness/astra-polaris start                       # once per boot: post and start the card
-harness/astra-polaris boot MALUM_GPU_SCANOUT=16   # or: at every boot, with the desktop on its HDMI and the VGA
-```
-
-Add `MALUM_GPU_SCANOUT_ONLY=1` to `boot` for HDMI only. `harness/astra-polaris boot-off` goes back to drawing with the CPU.
-
-### Card recording
-
-To draw the desktop on a Polaris card, Windfall needs answers recorded once from Linux's amdgpu with the same card model. `harness/astra-polaris record` in macos-on-ampere writes `build/polaris/DEVICE-REV.rec`, which works on both hosts. RDNA cards need none. Don't commit recordings, firmware or VBIOS dumps.
+[macOS on Ampere](https://github.com/geerlingguy/macos-on-ampere) has Windfall built in. Its README has the steps, from installing macOS to the desktop on the card.
 
 ## Benchmarks
 
@@ -581,30 +521,23 @@ The charts' README has [the commands and settings](docs/charts/README.md#setting
 
 ## Architecture
 
-- **Desktop:** [radeonsi](radeonsi/), Mesa's OpenGL driver for AMD cards, draws WindowServer's frames in its own process ([renderer/](renderer/)).
-- **Metal compute:** a separate Metal device ([metal/](metal/)) compiles kernels with ACO, Mesa's shader compiler.
-- **Kernel driver:** [kernel/](kernel/) owns the card's ring and memory. [hosts/](hosts/README.md) has what differs between the Pi and the Altra.
+- **Desktop and apps:** Mesa draws their frames in a process of its own ([renderer/](renderer/)), with [radeonsi](radeonsi/) on AMD cards and [Zink and NVK](docs/nvidia-desktop.md) on Nvidia cards.
+- **Metal compute:** a separate Metal device ([metal/](metal/)) compiles kernels with Mesa's shader compilers, ACO for AMD and NAK for Nvidia.
+- **Kernel driver:** [kernel/](kernel/) owns the card's ring and memory. [hosts/](hosts/README.md) has what differs between the Pi and the Altra. On a stock Mac, a [driver extension](hosts/mac/README.md) takes its place.
 - **Card setup:** [amdgpu/](amdgpu/README.md) starts an AMD card and handles firmware, power management and displays. [nvidia/](nvidia/README.md) does the same for Nvidia cards.
 
-## Build
+## Documentation
 
-```sh
-amdgpu/build.sh            # windfall-amdgpu (macos on a Mac, linux elsewhere, malum with ZIG=zig)
-aco/build.sh               # windfall-aco and libpaco.a; needs LLVM 21+, meson, ninja, mako
-package/build.sh           # the Pi 5 package on a Mac: everything here and the kernel module
-metal/build.sh             # WindfallMetal.bundle on a Mac (metal/build-zig.sh without Apple's SDK)
-ci/kernel/build.sh         # the kernel module for every host configuration, against stub KPIs
-ci/pm_sim.sh [ROM]         # power management against a simulated register file and a VBIOS dump
-ci/gfx10_sim.sh            # Navi 22 and Navi 14 bring-up against simulated cards
-ci/gfx11_sim.sh            # the same for Navi 32 and Navi 33
-ci/gfx12_sim.sh            # the same for Navi 48
-ci/video_stream.sh         # what the video decoder reads from a stream's headers
-radeonsi/build.sh linux    # radeonsi for Linux, run against a stand-in for the Navi 22 card
-```
-
-On a pull request, GitHub runs only the parts that its files can affect (`ci/changed.sh`), and the Mac package waits until the pull request is ready for review, unless it changes `hosts/mac`. After a merge, `master` runs everything.
-
-[radeonsi/README.md](radeonsi/README.md#changes-to-mesa-we-carry) lists our changes to Mesa.
+| | |
+|:---|:---|
+| [Apple silicon Mac](hosts/mac/README.md) | The menu bar icon, SIP, displays, video, 3D and sleep |
+| [Raspberry Pi 5](package/README.md) | The package, the desktop and apps on the card, video and sound |
+| [AMD cards](amdgpu/README.md), [Nvidia cards](nvidia/README.md) | All cards, the command-line tools, and notes on each chip |
+| [Metal compute](metal/README.md) | What works, design and settings |
+| [llama.cpp](metal/llama.cpp/README.md) | The patch, its settings, and running one model on two GPUs |
+| [Building and testing](docs/building.md) | Every part, the simulators and CI |
+| [Add a GPU](docs/porting.md) | How to get another card working |
+| [Renderer](radeonsi/README.md), [Nvidia desktop](docs/nvidia-desktop.md), [GPU queues](docs/gpu-queues.md), [Mesa fixes](docs/mesa-fixes.md) | How the desktop and apps are drawn |
 
 ## Why "Windfall"
 
@@ -614,7 +547,7 @@ Windfall apples are apples that fell out of a tree. Since this driver might let 
 
 The repository is GPL-3.0-or-later (`LICENSE`). Code that is linked into Apple's kernel or processes (the kernel module, the Metal bundle, the radeonsi winsys and the headers they share) is MIT (`LICENSE-MIT`), marked with SPDX lines.
 
-See `ACKNOWLEDGMENTS.md` for the projects Windfall learns from or downloads.
+See [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md) for the projects Windfall learns from or downloads.
 
 <a href="https://www.vecteezy.com/free-vector/equipment">Fan graphic by Vecteezy</a>
 
