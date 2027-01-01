@@ -1,0 +1,131 @@
+Copies between buffers and textures, and between textures, whose region, level, slice or rows lie outside, or whose sums pass 32
+bits, are refused; so are copies between color and depth with several samples.
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -4589,7 +4589,7 @@ texture_box(const struct rwa_texture *texture, unsigned level, unsigned layer,
+       say(why, why_size, "a region of %ux%ux%u texels has no texels in it", s[0], s[1], s[2]);
+       return false;
+    }
+-   if (o[0] + s[0] > w || o[1] + s[1] > h || o[2] + s[2] > d) {
++   if ((uint64_t)o[0] + s[0] > w || (uint64_t)o[1] + s[1] > h || (uint64_t)o[2] + s[2] > d) {
+       say(why, why_size, "a region of %ux%ux%u texels at (%u, %u, %u) of a level that is "
+                          "%ux%ux%u", s[0], s[1], s[2], o[0], o[1], o[2], w, h, d);
+       return false;
+@@ -7797,6 +7797,31 @@ layer_or_z(const struct rwa_texture *t, unsigned slice, unsigned z)
+    return t->res->target == PIPE_TEXTURE_3D ? z : slice;
+ }
+ 
++/* Whether a copy's region is inside the texture, which no driver looks at. `level` is the resource's. A compressed format's
++ * region may reach the end of its last blocks. */
++static bool
++copy_fits(const struct rwa_texture *t, unsigned slice, unsigned level, const unsigned origin[3], const unsigned size[3],
++          char *why, size_t why_size)
++{
++   const struct pipe_resource *res = t->res;
++   if (level > res->last_level) {
++      say(why, why_size, "a copy of level %u of a texture with %u", level, res->last_level + 1);
++      return false;
++   }
++   const bool volume = res->target == PIPE_TEXTURE_3D;
++   const bool rows = res->target != PIPE_TEXTURE_1D && res->target != PIPE_TEXTURE_1D_ARRAY;
++   const uint64_t w = align(u_minify(res->width0, level), util_format_get_blockwidth(res->format));
++   const uint64_t h = rows ? align(u_minify(res->height0, level), util_format_get_blockheight(res->format)) : 1;
++   const uint64_t d = volume ? u_minify(res->depth0, level) : t->layers;
++   const uint64_t first = volume ? origin[2] : slice, deep = MAX2(size[2], 1u);
++   if ((uint64_t)origin[0] + size[0] > w || (uint64_t)origin[1] + size[1] > h || first + deep > d) {
++      say(why, why_size, "a copy of %ux%ux%u texels at (%u, %u, %u) slice %u of a level that is %ux%ux%u", size[0], size[1],
++          size[2], origin[0], origin[1], origin[2], slice, (unsigned)w, (unsigned)h, (unsigned)d);
++      return false;
++   }
++   return true;
++}
++
+ /* Metal copies the bytes between a depth or stencil format and a colour format as large, and no blit does: by the processor */
+ static int
+ copy_through_memory(struct rwa_texture *src, unsigned src_slice, unsigned src_level, const unsigned src_origin[3],
+@@ -7841,16 +7866,25 @@ rwa_texture_copy(struct rwa_texture *src, unsigned src_slice, unsigned src_level
+       say(why, why_size, "a copy between textures of which one is a texture buffer");
+       return -1;
+    }
+-   if (util_format_is_depth_or_stencil(sf) != util_format_is_depth_or_stencil(df) && src->res->nr_samples <= 1 &&
+-       dst->res->nr_samples <= 1)
+-      return copy_through_memory(src, src_slice, src_level, src_origin, size, dst, dst_slice, dst_level, dst_origin, why, why_size);
+    const bool stencil = stencil_only(src) || stencil_only(dst);
++   const unsigned levels[2] = { src_level, dst_level };
+    src_level += src->view_level;
+    dst_level += dst->view_level;
+-   if (src_level > src->res->last_level || dst_level > dst->res->last_level) {
+-      say(why, why_size, "a copy from level %u of %u to level %u of %u", src_level,
+-          src->res->last_level + 1, dst_level, dst->res->last_level + 1);
++   if (!size[0] || !size[1])
++      return 0;
++   /* the size is the source's: between blocks and texels as large as they are, a block is a texel */
++   const unsigned to[3] = {
++      MIN2((uint64_t)util_format_get_nblocksx(sf, size[0]) * util_format_get_blockwidth(df), UINT32_MAX),
++      MIN2((uint64_t)util_format_get_nblocksy(sf, size[1]) * util_format_get_blockheight(df), UINT32_MAX), size[2] };
++   if (!copy_fits(src, src_slice, src_level, src_origin, size, why, why_size) ||
++       !copy_fits(dst, dst_slice, dst_level, dst_origin, to, why, why_size))
+       return -1;
++   if (util_format_is_depth_or_stencil(sf) != util_format_is_depth_or_stencil(df)) {
++      if (src->res->nr_samples > 1 || dst->res->nr_samples > 1) { /* Metal has no such copy, and a blit no shader for it */
++         say(why, why_size, "a copy between %s and %s of several samples", src->format_name, dst->format_name);
++         return -1;
++      }
++      return copy_through_memory(src, src_slice, levels[0], src_origin, size, dst, dst_slice, levels[1], dst_origin, why, why_size);
+    }
+    u_box_3d(src_origin[0], src_origin[1], layer_or_z(src, src_slice, src_origin[2]),
+             size[0], size[1], MAX2(size[2], 1u), &box);
+@@ -8123,7 +8157,15 @@ rwa_buffer_texture_copy(struct rwa_buffer *buffer, size_t offset, size_t bytes_p
+    u_box_3d(origin[0], origin[1], layer_or_z(texture, slice, origin[2]), size[0], size[1], depth,
+             &box);
+-   if (!buffer->map || offset + bytes_per_image * (depth - 1) + bytes_per_row * util_format_get_nblocksy(texture->res->format, size[1]) >
+-                       buffer->size + bytes_per_row) {
++   /* the last row ends after its texels, not after bytes_per_row */
++   const size_t rows = util_format_get_nblocksy(texture->res->format, size[1]);
++   if (!size[0] || !rows)
++      return 0;
++   if (!copy_fits(texture, slice, level, origin, size, why, why_size))
++      return -1;
++   const size_t need = bytes_per_image * (depth - 1) + bytes_per_row * (rows - 1) +
++                       (stencil_beside_depth(texture) ? size[0] : util_format_get_stride(texture->res->format, size[0]));
++   if (!buffer->map || (rows > 1 && bytes_per_row > buffer->size) || (depth > 1 && bytes_per_image > buffer->size) ||
++       need > buffer->size || offset > buffer->size - need) {
+       say(why, why_size, "a buffer copy past the buffer's %zu bytes", buffer->size);
+       return -1;
+    }
+@@ -8248,8 +8290,9 @@ samples_copy(struct rwa_buffer *buffer, size_t offset, size_t row, struct rwa_te
+    const enum pipe_format format = deep ? t->res->format : block < 17 ? raw[block] : 0;
+    if (!w || !h)
+       return 0;
+-   if (!format || size[2] > 1 || origin[0] + w > t->res->width0 || origin[1] + h > t->res->height0 || !buffer->map ||
+-       offset > buffer->size || row * (h - 1) + (size_t)w * n * bytes > buffer->size - offset) {
++   if (!format || size[2] > 1 || w > t->res->width0 || origin[0] > t->res->width0 - w || h > t->res->height0 ||
++       origin[1] > t->res->height0 - h || slice > util_max_layer(t->res, 0) || !buffer->map || offset > buffer->size ||
++       (h > 1 && row > buffer->size) || row * (h - 1) + (size_t)w * n * bytes > buffer->size - offset) {
+       say(why, why_size, "a copy past the edge of a %s texture's samples or their buffer", t->format_name);
+       return -1;
+    }
+@@ -8294,6 +8337,11 @@ samples_fill(struct rwa_texture *t, unsigned level, unsigned layer, const unsign
+ {
+    const unsigned n = t->res->nr_samples, bytes = stencil_beside_depth(t) ? 1 : util_format_get_blocksize(t->res->format);
+    const size_t row = (size_t)size[0] * n * bytes;
++   if (size[0] > t->res->width0 || size[1] > t->res->height0 || stride < (size_t)size[0] * bytes) {
++      say(why, why_size, "%ux%u texels, %zu bytes per row, for a %s texture of %ux%u", size[0], size[1], stride, t->format_name,
++          t->res->width0, t->res->height0);
++      return -1;
++   }
+    struct rwa_buffer all = { .device = t->device, .size = row * size[1], .map = malloc(row * size[1]) };
+    int rc = -1;
+    if (level || !all.map || t->shape.pixel_format == 260)
+@@ -8340,7 +8388,10 @@ rwa_buffer_aspect_copy(struct rwa_buffer *buffer, size_t offset, size_t bytes_pe
+       say(why, why_size, "a copy past the edge of a %s texture", texture->format_name);
+       return -1;
+    }
+-   if (!buffer->map || offset > buffer->size ||
++   if (!copy_fits(texture, slice, level, origin, size, why, why_size))
++      return -1;
++   if (!buffer->map || offset > buffer->size || (size[1] > 1 && bytes_per_row > buffer->size) ||
++       (layers > 1 && bytes_per_image > buffer->size) ||
+        bytes_per_image * (layers - 1) + bytes_per_row * (size[1] - 1) + (size_t)size[0] * bytes > buffer->size - offset) {
+       say(why, why_size, "a buffer copy past the buffer's %zu bytes", buffer->size);
+       return -1;

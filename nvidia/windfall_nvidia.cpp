@@ -913,7 +913,7 @@ int monitor(double seconds) {
 }
 
 int usage() {
-    fprintf(stderr, "usage: windfall-nvidia identify | ready | save-rom FILE | check ROM FWDIR | start|compute|serve|outputs|picture FWDIR [--hold SECONDS] [--logs DIR] [--clocks max|auto] [--monitor hdmi|dp|any|none] [--desktop card] [--mode WIDTHxHEIGHT[@HZ]] | video-test FWDIR [--logs DIR] [STREAM.h264|STREAM.hevc ...] | monitor [--seconds N] | desktop [--fps N] [--seconds N] [--left yes] [--only yes] [--copy gpu|cpu]\n");
+    fprintf(stderr, "usage: windfall-nvidia identify | ready | save-rom FILE | check ROM FWDIR | start|compute|serve|outputs|picture FWDIR [--hold SECONDS] [--logs DIR] [--clocks max|auto] [--monitor hdmi|dp|any|none] [--desktop card] [--mode WIDTHxHEIGHT[@HZ]] | video-test FWDIR [--logs DIR] [STREAM.h264|STREAM.hevc ...] | monitor [--seconds N] | load | desktop [--fps N] [--seconds N] [--left yes] [--only yes] [--copy gpu|cpu]\n");
     return 2;
 }
 
@@ -942,6 +942,13 @@ int main(int argc, char **argv) try {
     if (command == "identify" && argc == 2) {
         CardBus bus;
         return print_identity(bus);
+    }
+    if (command == "load" && argc == 2) { // for the menu bar icon (hosts/mac/app/menu.mm). -1: no reading
+        const auto now = SensorFile::read();
+        if (!now) return 1;
+        const int32_t t = now->readings.temperature;
+        printf("load %d%%, %d C\n", now->readings.busy, t == Readings::kNone ? -1 : (t + 128) / 256);
+        return 0;
     }
     if (command == "monitor" && (argc == 2 || (argc == 4 && !strcmp(argv[2], "--seconds")))) return monitor(argc == 4 ? atof(argv[3]) : 0);
 #ifdef WINDFALL_MALUM

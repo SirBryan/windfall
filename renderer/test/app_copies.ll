@@ -45,6 +45,12 @@
 ;     b[i * 2 + 1] = float4(unpack_snorm2x16_to_float(i * 66051), precise::sinpi(i / 128.0f), precise::tanpi(i / 128.0f)); }
 ;   fragment float4 left(float4 p [[position]]) { float n = simd_sum(1.0f); if (uint(p.x) & 1) discard_fragment();
 ;     return float4(n / 255, simd_sum(1.0f) / 255, 0, 1); }
+;   kernel void powers(device float2 *b [[buffer(0)]], uint i [[thread_position_in_grid]]) { b[i + 128].x = fast::powr(b[i].x, b[i].y); }
+;   kernel void choose(texture2d<float> t [[texture(0)]], array<sampler, 8> s [[sampler(0)]], device float2 *b [[buffer(0)]]) {
+;     constexpr sampler own(filter::linear); const float2 at(1.25, 0.5);
+;     b[0] = float2(t.sample(s[2], at, level(0)).x, t.sample(s[5], at, level(0)).x); b[1].x = t.sample(own, float2(0.5), level(0)).x; }
+;   constant array<texture2d<float>, 5> many [[texture(3)]];
+;   kernel void scoped(device float2 *b [[buffer(0)]]) { b[0] = float2(many[4].read(uint2(0)).x, many[0].read(uint2(0)).x); }
 ; answers has no Metal source: b[0 to 7] are comparisons of the floats b[16] and b[17], b[8] the mip levels of a written texture, b[9] entry b[18] of a constant table
 ;   struct Px { half4 c [[color(0)]]; };
 ;   kernel void tile(imageblock<Px> t, ushort2 p [[thread_position_in_threadgroup]]) { Px v = t.read(p); v.c.rgb *= 0.5; t.write(v, p); }
@@ -2306,3 +2312,76 @@ define <4 x float> @many(<4 x float> %p, ptr addrspace(1) %t0, ptr addrspace(1) 
 !74 = !{i32 4, !"air.texture", !"air.location_index", i32 5, i32 1, !"air.sample", !"air.arg_type_name", !"texture2d<float, sample>", !"air.arg_name", !"t5"}
 !75 = !{i32 5, !"air.sampler", !"air.location_index", i32 0, i32 1, !"air.arg_type_name", !"sampler", !"air.arg_name", !"s0"}
 !76 = !{i32 6, !"air.sampler", !"air.location_index", i32 1, i32 1, !"air.arg_type_name", !"sampler", !"air.arg_name", !"s1"}
+;;; powers
+declare float @air.fast_powr.f32(float, float)
+define void @powers(ptr addrspace(1) %b, i32 %i) {
+  %p = getelementptr inbounds <2 x float>, ptr addrspace(1) %b, i32 %i
+  %v = load <2 x float>, ptr addrspace(1) %p, align 8
+  %x = extractelement <2 x float> %v, i64 0
+  %y = extractelement <2 x float> %v, i64 1
+  %r = tail call fast float @air.fast_powr.f32(float %x, float %y)
+  %j = add i32 %i, 128
+  %q = getelementptr inbounds <2 x float>, ptr addrspace(1) %b, i32 %j
+  store float %r, ptr addrspace(1) %q, align 8
+  ret void
+}
+!air.kernel = !{!10}
+!10 = !{ptr @powers, !11, !12}
+!11 = !{}
+!12 = !{!13, !14}
+!13 = !{i32 0, !"air.buffer", !"air.location_index", i32 0, i32 1, !"air.read_write", !"air.address_space", i32 1, !"air.arg_type_size", i32 8, !"air.arg_type_align_size", i32 8, !"air.arg_type_name", !"float2", !"air.arg_name", !"b"}
+!14 = !{i32 1, !"air.thread_position_in_grid", !"air.arg_type_name", !"uint", !"air.arg_name", !"i"}
+;;; choose
+@__air_sampler_state = internal addrspace(2) constant [2 x i64] [i64 34901797601020489, i64 0], align 8
+declare { <4 x float>, i8 } @air.sample_texture_2d.v4f32(ptr addrspace(1), ptr addrspace(2), <2 x float>, i1, <2 x i32>, i1, float, float, i32)
+define void @choose(ptr addrspace(1) %t, ptr byval([8 x ptr addrspace(2)]) %s, ptr addrspace(1) %b) {
+  %a2 = getelementptr inbounds [8 x ptr addrspace(2)], ptr %s, i64 0, i64 2
+  %s2 = load ptr addrspace(2), ptr %a2, align 8
+  %r2 = tail call { <4 x float>, i8 } @air.sample_texture_2d.v4f32(ptr addrspace(1) %t, ptr addrspace(2) %s2, <2 x float> <float 1.25, float 0.5>, i1 true, <2 x i32> zeroinitializer, i1 true, float 0.0, float 0.0, i32 0)
+  %t2 = extractvalue { <4 x float>, i8 } %r2, 0
+  %a5 = getelementptr inbounds [8 x ptr addrspace(2)], ptr %s, i64 0, i64 5
+  %s5 = load ptr addrspace(2), ptr %a5, align 8
+  %r5 = tail call { <4 x float>, i8 } @air.sample_texture_2d.v4f32(ptr addrspace(1) %t, ptr addrspace(2) %s5, <2 x float> <float 1.25, float 0.5>, i1 true, <2 x i32> zeroinitializer, i1 true, float 0.0, float 0.0, i32 0)
+  %t5 = extractvalue { <4 x float>, i8 } %r5, 0
+  %two = shufflevector <4 x float> %t2, <4 x float> %t5, <2 x i32> <i32 0, i32 4>
+  store <2 x float> %two, ptr addrspace(1) %b, align 8
+  %ro = tail call { <4 x float>, i8 } @air.sample_texture_2d.v4f32(ptr addrspace(1) %t, ptr addrspace(2) @__air_sampler_state, <2 x float> <float 0.5, float 0.5>, i1 true, <2 x i32> zeroinitializer, i1 true, float 0.0, float 0.0, i32 0)
+  %to = extractvalue { <4 x float>, i8 } %ro, 0
+  %x = extractelement <4 x float> %to, i64 0
+  %b1 = getelementptr inbounds <2 x float>, ptr addrspace(1) %b, i64 1
+  store float %x, ptr addrspace(1) %b1, align 8
+  ret void
+}
+!air.kernel = !{!10}
+!air.sampler_states = !{!16}
+!10 = !{ptr @choose, !11, !12}
+!11 = !{}
+!12 = !{!13, !14, !15}
+!13 = !{i32 0, !"air.texture", !"air.location_index", i32 0, i32 1, !"air.sample", !"air.arg_type_name", !"texture2d<float, sample>", !"air.arg_name", !"t"}
+!14 = !{i32 1, !"air.sampler", !"air.location_index", i32 0, i32 8, !"air.arg_type_name", !"array<sampler, 8>", !"air.arg_name", !"s"}
+!15 = !{i32 2, !"air.buffer", !"air.location_index", i32 0, i32 1, !"air.read_write", !"air.address_space", i32 1, !"air.arg_type_size", i32 8, !"air.arg_type_align_size", i32 8, !"air.arg_type_name", !"float2", !"air.arg_name", !"b"}
+!16 = !{!"air.sampler_state", ptr addrspace(2) @__air_sampler_state}
+;;; scoped
+%"struct.metal::array" = type { [5 x %"struct.metal::texture2d"] }
+%"struct.metal::texture2d" = type { ptr addrspace(1) }
+@_ZL4many = internal unnamed_addr addrspace(2) externally_initialized constant %"struct.metal::array" undef, align 8
+declare { <4 x float>, i8 } @air.read_texture_2d.v4f32(ptr addrspace(1), <2 x i32>, i32, i32)
+define void @scoped(ptr addrspace(1) %b) {
+  %t4 = load ptr addrspace(1), ptr addrspace(2) getelementptr inbounds (%"struct.metal::array", ptr addrspace(2) @_ZL4many, i64 0, i32 0, i64 4, i32 0), align 8
+  %r4 = tail call { <4 x float>, i8 } @air.read_texture_2d.v4f32(ptr addrspace(1) %t4, <2 x i32> zeroinitializer, i32 0, i32 0)
+  %x4 = extractvalue { <4 x float>, i8 } %r4, 0
+  %t0 = load ptr addrspace(1), ptr addrspace(2) @_ZL4many, align 8
+  %r0 = tail call { <4 x float>, i8 } @air.read_texture_2d.v4f32(ptr addrspace(1) %t0, <2 x i32> zeroinitializer, i32 0, i32 0)
+  %x0 = extractvalue { <4 x float>, i8 } %r0, 0
+  %two = shufflevector <4 x float> %x4, <4 x float> %x0, <2 x i32> <i32 0, i32 4>
+  store <2 x float> %two, ptr addrspace(1) %b, align 8
+  ret void
+}
+!air.kernel = !{!10}
+!air.global_bindings = !{!14}
+!10 = !{ptr @scoped, !11, !12}
+!11 = !{}
+!12 = !{!13}
+!13 = !{i32 0, !"air.buffer", !"air.location_index", i32 0, i32 1, !"air.read_write", !"air.address_space", i32 1, !"air.arg_type_size", i32 8, !"air.arg_type_align_size", i32 8, !"air.arg_type_name", !"float2", !"air.arg_name", !"b"}
+!14 = !{!"air.global_binding", ptr addrspace(2) @_ZL4many, !15}
+!15 = !{i32 -1, !"air.texture", !"air.location_index", i32 3, i32 5, !"air.sample", !"air.arg_type_name", !"array<texture2d<float, sample>, 5>", !"air.arg_name", !"many"}

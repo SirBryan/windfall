@@ -9,6 +9,7 @@
 #include "malum_app_proto.h"
 #include "malum_frame.h"
 #include "malum_app_rates.h"
+#include "malum_app_journal.h"
 
 typedef struct mg_lock AppLock;
 extern uint32_t notify_register_check(const char *name, int *token);
@@ -191,7 +192,16 @@ static struct {
     uint8_t *setup; /* objects made and freed since the last request; they go first */
     size_t setup_len, setup_room;
     struct app_arena *arenas;
+    struct ma_journal journal; /* what the renderer has, for the next one if it crashes */
+    uint32_t later;   /* the last number for later results that a renderer gave out */
+    int hello;        /* MA_HELLO's token */
+    uint32_t sid;     /* the control surface's */
 } gApp;
+/* After a crash, the app gets another renderer: this many in APP_AGAIN_S seconds, as what crashed it may come again in each frame.
+ * The numbers in from..to were a dead renderer's, and their results never come. */
+enum { APP_AGAIN = 3, APP_AGAIN_S = 60, APP_LOST = 8 };
+static struct { uint32_t from, to; } gAppLost[APP_LOST]; /* atomic, as results are waited for without the lock */
+static uint32_t gAppCrashes;
 static uint32_t gAppNextId;
 static uint32_t gAppCommits; /* command buffers that the app has committed */
 /* The renderer's tables have a place for every ID up to the highest, so they are used again, the one freed longest ago first.
@@ -243,29 +253,34 @@ static int app_daemon_runs(void) {
     uint64_t v = 0;
     return !notify_register_check(MA_READY, &token) && !notify_get_state(token, &v) && v == 1;
 }
-static int app_connect(void) {
-    if (gApp.state) return gApp.state;
-    gApp.state = -1;
-    uint32_t sid = 0;
-    int token;
-    struct ma_ctl *c = app_surface(MA_CTL_ROWS, &sid);
-    if (!c) return app_log("app: no shared memory"), -1;
-    c->version = MA_VERSION;
-    c->pid = (uint32_t)getpid();
-    __atomic_store_n(&c->magic, MA_MAGIC, __ATOMIC_RELEASE);
-    if (notify_register_check(MA_HELLO, &token)) return app_log("app: no notifications"), -1;
+/* until a renderer has the control surface; what ma_ctl.claimed was then, 2 if one has */
+static uint32_t app_claim(struct ma_ctl *c, uint32_t sid) {
     for (int i = 0; i < 40 && c->claimed < 2; i++) {
         if (i % 4 == 0 && !c->claimed) {
-            notify_set_state(token, sid);
+            notify_set_state(gApp.hello, sid);
             notify_post(MA_HELLO);
         }
         uint32_t seen = c->claimed;
         if (seen < 2) os_sync_wait_on_address_with_timeout(&c->claimed, seen, 4, 1, 32, 250000000);
     }
     const uint32_t claimed = __atomic_load_n(&c->claimed, __ATOMIC_ACQUIRE);
-    if (claimed != 2 && __atomic_exchange_n(&c->claimed, MA_NO_RENDERER, __ATOMIC_ACQ_REL) != 2) /* so none starts for us later */
-        return app_log("app: no renderer (claimed %u)", claimed), -1;
+    if (claimed != 2 && __atomic_exchange_n(&c->claimed, MA_NO_RENDERER, __ATOMIC_ACQ_REL) != 2) return claimed; /* so none starts for us later */
+    return 2;
+}
+static int app_connect(void) {
+    if (gApp.state) return gApp.state;
+    gApp.state = -1;
+    uint32_t sid = 0;
+    struct ma_ctl *c = app_surface(MA_CTL_ROWS, &sid);
+    if (!c) return app_log("app: no shared memory"), -1;
+    c->version = MA_VERSION;
+    c->pid = (uint32_t)getpid();
+    __atomic_store_n(&c->magic, MA_MAGIC, __ATOMIC_RELEASE);
+    if (notify_register_check(MA_HELLO, &gApp.hello)) return app_log("app: no notifications"), -1;
+    const uint32_t claimed = app_claim(c, sid);
+    if (claimed != 2) return app_log("app: no renderer (claimed %u)", claimed), -1;
     gApp.ctl = c;
+    gApp.sid = sid;
     gApp.data = (uint8_t *)c + MA_DATA;
     app_log("app: renderer %u, surface %u", c->server, sid);
     return gApp.state = 1;
@@ -277,24 +292,83 @@ static BOOL app_on_card(void) {
     os_unfair_lock_unlock(&gApp.lock);
     return card;
 }
-/* one request, with the lock held; 0, or -1 when the renderer is gone */
-static int app_request(const uint8_t *b, size_t len) {
-    if (app_connect() < 0) return -1;
+static int app_gone(const struct ma_ctl *c) {
+    return kill((int)__atomic_load_n(&c->server, __ATOMIC_ACQUIRE), 0) && *__error() == 3; /* ESRCH */
+}
+/* What is in gApp.data, done by this renderer: 0, or -1 when it has ended */
+static int app_send(size_t len) {
     struct ma_ctl *c = gApp.ctl;
-    memcpy(gApp.data, b, len);
     c->len = (uint32_t)len;
     __atomic_store_n(&c->req, ++gApp.seq, __ATOMIC_RELEASE);
     os_sync_wake_by_address_all(&c->req, 4, 1);
     uint32_t r;
     while ((r = __atomic_load_n(&c->rep, __ATOMIC_ACQUIRE)) != gApp.seq) {
         os_sync_wait_on_address_with_timeout(&c->rep, r, 4, 1, 32, 500000000);
-        if (kill((int)c->server, 0) && *__error() == 3 /* ESRCH */) {
-            app_log("app: the renderer ended");
-            gApp.state = -1;
-            return -1;
-        }
+        if (app_gone(c) && __atomic_load_n(&c->rep, __ATOMIC_ACQUIRE) != gApp.seq) return -1;
     }
+    if (c->later) gApp.later = c->later;
     return 0;
+}
+/* The renderer has ended: another one, which is told what this one had. 0, or -1 for good */
+static int app_renew(void) {
+    static double when[APP_AGAIN];
+    struct ma_ctl *c = gApp.ctl;
+    do {
+        const double began = app_now();
+        double *oldest = &when[gAppCrashes % APP_AGAIN];
+        if (*oldest && began - *oldest < APP_AGAIN_S) {
+            app_log("app: the renderer ended %d times in %.0f s, no other one", APP_AGAIN + 1, began - *oldest);
+            break;
+        }
+        *oldest = began;
+        const uint32_t n = gAppCrashes++, came = __atomic_load_n(&c->came, __ATOMIC_ACQUIRE);
+        app_log("app: the renderer %u ended", c->server);
+        __atomic_store_n(&gAppLost[n % APP_LOST].from, came, __ATOMIC_RELAXED);
+        __atomic_store_n(&gAppLost[n % APP_LOST].to, gApp.later, __ATOMIC_RELEASE);
+        __atomic_store_n(&c->came, gApp.later, __ATOMIC_RELEASE); /* the next one counts on from here */
+        os_sync_wake_by_address_all(&c->came, 4, 1);
+        c->rep = gApp.seq; /* it must not do the last request again */
+        c->frames = c->later = 0;
+        __atomic_store_n(&c->claimed, 0, __ATOMIC_RELEASE);
+        if (app_claim(c, gApp.sid) != 2) break;
+        struct ma_journal_at at = {0};
+        size_t len;
+        int rc = 0;
+        while (!rc && (len = ma_journal_again(&gApp.journal, &at, gApp.data, MA_DATA_SIZE))) rc = app_send(len);
+        if (!rc) {
+            app_log("app: renderer %u took over after %.0f ms, with %lu objects in %lu KB", c->server, (app_now() - began) * 1e3,
+                    gApp.journal.count, gApp.journal.bytes >> 10);
+            return 0;
+        }
+    } while (1);
+    gApp.state = -1;
+    return -1;
+}
+/* For tests: a program that starts with WINDFALL_APP_CRASH set, and sets it to "next", has the next request crash the renderer */
+static size_t app_crash(void) {
+    static int test = -1;
+    const char *now = test ? getenv("WINDFALL_APP_CRASH") : NULL;
+    if (test < 0) test = now != NULL;
+    if (!now || strcmp(now, "next")) return 0;
+    extern int setenv(const char *name, const char *value, int over);
+    setenv("WINDFALL_APP_CRASH", "done", 1);
+    *(struct ma_cmd *)gApp.data = (struct ma_cmd){MA_CRASH, sizeof(struct ma_cmd)};
+    return sizeof(struct ma_cmd);
+}
+/* one request, with the lock held; 0, or -1 when the renderer could not do it */
+static int app_request(const uint8_t *b, size_t len) {
+    if (app_connect() < 0) return -1;
+    for (int tries = ma_journal_repeats(((const struct ma_cmd *)b)->type) ? 2 : 1; tries; tries--) {
+        if (app_gone(gApp.ctl) && app_renew()) return -1; /* since the last request, so this one isn't why */
+        const size_t crash = app_crash();
+        memcpy(gApp.data + crash, b, len);
+        if (app_send(len + crash)) continue;
+        /* a refused pipeline comes alone */
+        if (!gApp.ctl->status || ((((const struct ma_cmd *)b)->len + 7ul) & ~7ul) < len) ma_journal_request(&gApp.journal, b, len);
+        return 0;
+    }
+    app_log("app: the renderer ended during a request that starts with command %u", ((const struct ma_cmd *)b)->type);
+    return -1;
 }
 static void app_setup(const void *cmd, size_t len) {
     os_unfair_lock_lock(&gApp.setup_lock);
@@ -362,12 +436,20 @@ static int app_run(const uint8_t *b, size_t len, char *err, size_t errlen, void 
 static int app_came(uint32_t n, char *err, size_t errlen) {
     struct ma_ctl *c = gApp.ctl;
     uint32_t came;
+    int again = 0;
     while ((int32_t)((came = __atomic_load_n(&c->came, __ATOMIC_ACQUIRE)) - n) < 0) {
         os_sync_wait_on_address_with_timeout(&c->came, came, 4, 1, 32, 500000000);
-        if ((int32_t)(__atomic_load_n(&c->came, __ATOMIC_ACQUIRE) - n) < 0 && kill((int)c->server, 0) && *__error() == 3 /* ESRCH */) {
-            snprintf(err, errlen, "the renderer is gone");
-            return -1;
+        if ((int32_t)(__atomic_load_n(&c->came, __ATOMIC_ACQUIRE) - n) < 0 && app_gone(c)) {
+            os_unfair_lock_lock(&gApp.lock); /* unless another thread has seen to it */
+            const int gone = gApp.state < 0 || again++ > APP_AGAIN || (app_gone(c) && app_renew());
+            os_unfair_lock_unlock(&gApp.lock);
+            if (gone) return snprintf(err, errlen, "the renderer is gone"), -1;
         }
+    }
+    for (int i = 0; i < APP_LOST; i++) {
+        const uint32_t to = __atomic_load_n(&gAppLost[i].to, __ATOMIC_ACQUIRE);
+        if ((int32_t)(n - __atomic_load_n(&gAppLost[i].from, __ATOMIC_RELAXED)) > 0 && (int32_t)(to - n) >= 0)
+            return snprintf(err, errlen, "the renderer ended"), -1;
     }
     if (c->bad[n % 8] != n) return 0;
     snprintf(err, errlen, "%s", c->bad_err);
@@ -2647,7 +2729,7 @@ static void app_hook_present(void) {
     /* An app may present its drawable itself once this is scheduled. Metal's window server then waits for the GPU;
      * ours reads the surface at once, so the pixels have to be there first */
     int late = 0;
-    for (unsigned i = 0; i < _order.n && !late; i++) late = _uses[i].wrote; /* its surfaces, listed at commit */
+    for (unsigned i = 0; i < _order.n && !late; i++) late = _uses[i].surface && _uses[i].wrote; /* its surfaces, listed at commit */
     int first = _nacts && !_acts[0].kind && !_acts[0].at; /* Metal schedules it once what it starts with waiting for has come */
     if (!late && !first) [self scheduleAfter:0];
     if (!ma_order_wait(&_order)) app_log("app: gave up waiting for another queue's work on a surface");
@@ -2677,7 +2759,10 @@ static void app_hook_present(void) {
             /* the app may signal it only once this is scheduled */
             if ((late || first) && ![self reach:&_acts[i] ms:500]) late = first = 0, [self scheduleAfter:i];
             if (![self reach:&_acts[i] ms:10000]) app_log("app: gave up waiting for an event");
-            if (stall) ma_order_stall(&_queue->_stalled, -1);
+            if (stall) {
+                ma_order_stall(&_queue->_stalled, -1);
+                if (!ma_order_wait(&_order)) app_log("app: gave up waiting for another queue's work on a surface");
+            }
             /* a signal from a command buffer committed before this one brings nothing new from the app */
             const uint32_t until = __atomic_load_n(&_acts[i].event->_until, __ATOMIC_ACQUIRE);
             _waited |= !_commitNo || (int32_t)(until - _commitNo) > 0;
@@ -2799,19 +2884,22 @@ static void app_hook_present(void) {
         if (!__atomic_add_fetch(busy, (uint32_t)by, __ATOMIC_ACQ_REL)) os_sync_wake_by_address_all(busy, 4, 0);
     }
 }
-/* the IOSurfaces it uses, into _uses */
+/* the IOSurfaces it uses, and memory of the app's own, which may be a surface's, into _uses: the surfaces first */
 - (unsigned)surfaces {
-    unsigned n = 0, room = 0;
+    unsigned n = 0, first = 0, room = 0;
     for (unsigned i = 0; i < _nrefs; i++) {
         MalumAppObject *o = _refs[i];
+        MalumAppBuffer *b = nil;
         void *s = NULL;
-        if ([o respondsToSelector:@selector(iosurfacePlane)]) {
-            MalumAppTexture *t = (MalumAppTexture *)o;
-            s = t->_surface ? t->_surface : t->_buffer ? t->_buffer->_surface : NULL;
-        } else if ([o respondsToSelector:@selector(gpuAddress)]) s = ((MalumAppBuffer *)o)->_surface;
-        if (!s) continue;
+        if ([o respondsToSelector:@selector(iosurfacePlane)]) s = ((MalumAppTexture *)o)->_surface, b = ((MalumAppTexture *)o)->_buffer;
+        else if ([o respondsToSelector:@selector(gpuAddress)]) b = (MalumAppBuffer *)o;
+        if (!s && b) s = b->_surface;
+        if (!s && !(b && b->_user)) continue;
         if (n == room) _uses = realloc(_uses, (room = room * 2 + 4) * sizeof *_uses);
-        _uses[n++] = (struct ma_order_use){IOSurfaceGetID(s), _wrote[i] & 1};
+        if (s) {
+            _uses[n++] = _uses[first];
+            _uses[first++] = (struct ma_order_use){IOSurfaceGetID(s), _wrote[i] & 1, (uintptr_t)IOSurfaceGetBaseAddress(s), IOSurfaceGetAllocSize(s)};
+        } else _uses[n++] = (struct ma_order_use){0, _wrote[i] & 1, (uintptr_t)b->_user, b->_len};
     }
     return n;
 }

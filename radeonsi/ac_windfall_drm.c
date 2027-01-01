@@ -50,6 +50,7 @@ int IOConnectMapMemory64(io_connect_t c, uint32_t type, unsigned task, uint64_t 
 int IOServiceGetMatchingServices(unsigned main_port, void *matching, io_object_t *iterator);
 io_object_t IOIteratorNext(io_object_t iterator);
 int IOObjectRelease(io_object_t object);
+#include "windfall_connect.h"
 
 void vram_fixup_install(void *base, uint64_t size); /* vram_fixup.c */
 

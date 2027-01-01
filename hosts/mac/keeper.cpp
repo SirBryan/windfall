@@ -3,6 +3,7 @@
 // the Mac sleeps, starts it again afterwards, and stops it for good on SIGTERM, which also comes when the Mac restarts or shuts
 // down. It keeps the Mac from going to sleep by itself meanwhile; with WINDFALL_SLEEP=yes only while programs use the card.
 // Usage: windfall-keeper WINDFALL-MAC [ARGUMENTS of start]
+#include "card_work.hpp"
 #include "keeper.hpp"
 
 #include <IOKit/IOKitLib.h>
@@ -20,9 +21,6 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
-
-#include "windfall_abi.h"
-#include "windfall_service.h"
 
 extern char **environ;
 
@@ -66,24 +64,6 @@ bool run(std::vector<std::string> words, int seconds) {
     return false;
 }
 
-std::optional<uint64_t> card_work() {
-    const io_service_t service = wf_find_accelerator();
-    if (!service) return {};
-    io_connect_t connection = 0;
-    const kern_return_t opened = IOServiceOpen(service, mach_task_self(), 0, &connection);
-    IOObjectRelease(service);
-    if (opened != KERN_SUCCESS) return {};
-    uint64_t info[10] = {};
-    uint32_t n = 10;
-    const bool ok = IOConnectCallScalarMethod(connection, WF_SEL_INFO, nullptr, 0, info, &n) == KERN_SUCCESS && n >= 9 &&
-                    (info[0] || info[8] & WF_CAP_NVIDIA);
-    IOServiceClose(connection);
-    if (!ok) return {};
-    // The driver doesn't notice a server that was killed: nobody answers the card's firmware then
-    if (info[8] & WF_CAP_NVIDIA && !windfall::mac::lock_held("/tmp/windfall-nvidia.lock")) return {};
-    return n == 10 ? info[9] : 0; // a driver from before RESET doesn't count
-}
-
 struct Power {
     windfall::mac::Keeper *keeper = nullptr;
     io_connect_t root = 0;
@@ -123,7 +103,7 @@ int main(int argc, char **argv) {
             if (service) IOObjectRelease(service);
             return service != 0;
         },
-        card_work,
+        windfall::mac::card_work,
         [&](bool on) {
             if (on) IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleSystemSleep, kIOPMAssertionLevelOn, CFSTR("Windfall: the graphics card in the dock is running"), &assertion);
             else IOPMAssertionRelease(assertion);

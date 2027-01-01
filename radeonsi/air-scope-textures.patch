@@ -1,0 +1,30 @@
+An array<texture2d<...>, N> at program scope has a texture for each element, as one among a function's arguments. Only the first was
+bound. A read_write one there is said to be read as well, as an argument is.
+--- a/air_to_nir.c
++++ b/air_to_nir.c
+@@ -9831,9 +9831,22 @@
+          md_key_int(gb, "air.location_index", &index);
+          if (md_key(gb, "air.texture") >= 0) {
+             bool write = md_key(gb, "air.write") >= 0 || md_key(gb, "air.read_write") >= 0;
+-            bool read = md_key(gb, "air.sample") >= 0 || md_key(gb, "air.read") >= 0;
+-            add_resource(c, write ? AIR_RESOURCE_IMAGE : AIR_RESOURCE_TEXTURE, index, 0, read,
+-                         write, ~0u, gb);
++            bool read = md_key(gb, "air.sample") >= 0 || md_key(gb, "air.read") >= 0 || md_key(gb, "air.read_write") >= 0;
++            /* an array<texture2d<...>, N> is a resource for each element, as among a function's arguments */
++            const int li = md_key(gb, "air.location_index");
++            uint64_t span = 1;
++            if (li >= 0)
++               md_int_or_eval(c, gb, li + 2, &span);
++            if (span < 1 || index + span > AIR_MAX_TEXTURES) {
++               air_error(c, "interface: %u textures from index %u on at program scope", (unsigned)span, (unsigned)index);
++               return;
++            }
++            for (unsigned k = 0; k < span; k++) {
++               struct air_resource *r = add_resource(c, write ? AIR_RESOURCE_IMAGE : AIR_RESOURCE_TEXTURE, index + k, 0,
++                                                     read, write, ~0u, gb);
++               if (r)
++                  r->in_array = span > 1;
++            }
+             pl->class = AIR_PTR_TEXTURE;
+             pl->is_image = write;
+          } else if (md_key(gb, "air.sampler") >= 0) {

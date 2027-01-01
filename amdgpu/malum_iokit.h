@@ -29,3 +29,4 @@ kern_return_t IOConnectMapMemory64(io_connect_t connect, uint32_t memoryType, ta
 
 #define kIOMainPortDefault MACH_PORT_NULL /* IOKit takes the null port as the main port */
 constexpr uint32_t kIOMapAnywhere = 1u;
+#include "windfall_connect.h"

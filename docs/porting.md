@@ -1,0 +1,207 @@
+# Add a GPU
+
+This guide is for getting a card to work that Windfall doesn't accept yet, by hand or with a coding agent. It is mostly about AMD cards, with [a worked example](#example-navi-33-rx-7600-rx-7600m-xt-gpd-g1) for the RX 7600 family. [Nvidia](#nvidia-cards) is at the end.
+
+Windfall refuses unknown cards on purpose: a start with another chip's registers, firmware or power table can hang the card, or run it without its limits.
+
+## How much work is it?
+
+Look the card up in the tables for [AMD](../amdgpu/README.md#compatibility) and [Nvidia](../nvidia/README.md#compatibility), then:
+
+| The card | Example | What it takes |
+|---|---|---|
+| Has the same chip as a working card, and another PCI ID | RX 7800 XT (Navi 32, as the PRO W7700) | Its ID and name in [the lists](#pci-id-and-name), then tests. Its power table, memory and connectors can still differ |
+| Has another chip of the same generation | RX 7600 (Navi 33) | The above, and every difference between the two chips: registers, firmware, power tables, shader compiler |
+| Is of a generation that Windfall doesn't have | Vega | Its own `amdgpu/gfxN.cpp`, kernel packets, compiler target and Metal plug-in support |
+
+Go by the chip, not by the name on the box.
+
+## Before you start
+
+- **The card**, in something whose power you can switch off. A hung card often needs that.
+- **A Linux computer that takes the card**, if at all possible. Linux's `amdgpu` shows that the card is fine and what the right register values are, and Windfall's tool runs there without macOS in the way.
+- **Linux 6.18's `amdgpu` source.** Windfall follows that version and downloads its headers from there ([pm/fetch.sh](../amdgpu/pm/fetch.sh)). Take register names, values and the order of steps from it, never from memory or from another chip.
+- For a Mac: SIP off, and Xcode to [build the package](building.md#mac-package), because the driver extension has to change too.
+
+## 1. Identify the chip
+
+On Linux with `amdgpu` loaded, for the card at `0000:03:00.0`:
+
+```sh
+lspci -nn -s 03:00.0    # the PCI ID, such as [1002:7480], and the revision
+cd /sys/bus/pci/devices/0000:03:00.0/ip_discovery/die/0
+for ip in GC MP0 MP1 MMHUB NBIF DMU UVD; do
+    [ -d $ip/0 ] && echo "$ip $(cat $ip/0/major).$(cat $ip/0/minor).$(cat $ip/0/revision)"
+done
+```
+
+These block versions decide everything that follows. `GC` is the graphics engine, `MP0` the security processor (PSP), `MP1` the power controller (SMU), `MMHUB` a memory hub, `NBIF` the bus interface (`NBIO` in Linux's and Windfall's code), `DMU` the display engine (DCN) and `UVD` the video block (VCN). A Polaris or Vega card has no such table.
+
+Also save the card's [VBIOS](../hosts/mac/README.md#save-the-cards-vbios). Keep it, and the firmware, out of the repository.
+
+## 2. Compare it with the nearest working chip
+
+Windfall's start-up code, by `GC` version:
+
+| File | Works on | `GC` |
+|---|---|---|
+| [gfx8.cpp](../amdgpu/gfx8.cpp) | Polaris | 8 |
+| [gfx10.cpp](../amdgpu/gfx10.cpp) with `GFX10_1=1` | Navi 14 | 10.1.1 |
+| [gfx10.cpp](../amdgpu/gfx10.cpp) | Navi 22 | 10.3.2 |
+| [gfx11.cpp](../amdgpu/gfx11.cpp) | Navi 32 | 11.0.3 |
+| [gfx12.cpp](../amdgpu/gfx12.cpp) | Navi 48 | 12.0.1 |
+
+For each block, search Linux for both chips' versions, such as `IP_VERSION(11, 0, 2)` and `IP_VERSION(11, 0, 3)`. Wherever a `switch` treats them differently, or `amdgpu_discovery.c` picks another file, Windfall needs the same difference. Write the list down before you change code. What to compare:
+
+- **Registers.** Every name that the code uses in `REG(...)` and in the hub macros needs the same offset and `_BASE_IDX` in both chips' `asic_reg/*_offset.h`, and every field the same bits in `*_sh_mask.h`. Compare them with a script, not by eye: a wrong offset writes to some other register, without an error.
+- **Firmware.** The file names, and the header version of each file, which `load_firmware` checks.
+- **Power.** The SMU's messages (`*_ppsmc.h`), features and tables (`smu*_driver_if_*.h`). Compare the size and the field offsets of the power table and of the metrics, with a small C program. The same name doesn't mean the same place.
+- **Reset.** Which message resets the card, and through which mailbox.
+- **Shader compiler.** What Mesa's `ac_gpu_info.c` does differently for the chip family, above all the number of registers.
+
+## 3. Change the code
+
+### PCI ID and name
+
+Each of these refuses or misnames a card that it doesn't know:
+
+| Where | What |
+|---|---|
+| `is_navi...` in `amdgpu/gfxN.hpp` | Which cards the tool accepts |
+| `IOPCIMatch` in [hosts/mac/dext/Info.plist](../hosts/mac/dext/Info.plist) | Which cards the Mac's driver takes. Device ID first, then `1002` or `10de`. Without it, `windfall-mac` finds no card |
+| `model` in [hosts/mac/dext/WindfallDriver.cpp](../hosts/mac/dext/WindfallDriver.cpp) | The name on a Mac |
+| `navi` in [hosts/pi5/pcie1.cpp](../hosts/pi5/pcie1.cpp) | Which Navi cards the Pi's kernel module leaves to the tool |
+| `model_name` in [kernel/windfall_accel.cpp](../kernel/windfall_accel.cpp) | The name on the Pi and the Altra |
+
+Cards of one chip can share a PCI ID and differ only in the revision. [amdgpu.ids](https://gitlab.freedesktop.org/mesa/drm/-/blob/main/data/amdgpu.ids) has the names.
+
+### Another chip
+
+| Where | What |
+|---|---|
+| `amdgpu/gfxN.cpp` | `is_supported`, which checks the block versions: add the new ones, don't remove the check. Then each difference from step 2 |
+| [amdgpu/build.sh](../amdgpu/build.sh) | If the headers differ, compile the same file a second time with a define and a namespace of its own, as Navi 14 does with `GFX10_1`. Don't copy the file |
+| [amdgpu/windfall_amdgpu.cpp](../amdgpu/windfall_amdgpu.cpp) | `main`, `run_navi...`, `stop_card`, `show_load`, `fw-check` and the video service: search for `is_navi32` and `navi32` |
+| [amdgpu/pm/linux-v6.18.sha256](../amdgpu/pm/linux-v6.18.sha256) | New Linux headers |
+| [hosts/mac/firmware.sha256](../hosts/mac/firmware.sha256), [package/firmware.sha256](../package/firmware.sha256) | New firmware files, from the linux-firmware version that the scripts name. The files themselves are never in the repository |
+| [aco/paco_compile.c](../aco/paco_compile.c), [aco/paco_compile.h](../aco/paco_compile.h), [amdgpu/paco.h](../amdgpu/paco.h) | A compiler target, if step 2 found a difference |
+| [metal/device.m](../metal/device.m), [include/windfall_abi.h](../include/windfall_abi.h) | How the Metal plug-in learns of the chip (`WF_CAP_...`) and picks that target |
+| `cards` in [radeonsi/ac_windfall_drm.c](../radeonsi/ac_windfall_drm.c) | For 3D: the `GC` version, Linux's `external_rev_id` and the memory channels |
+| `amdgpu/gfxN_sim.cpp` and its script in [ci/](../ci) | A simulated card of the new kind, with its own registers and firmware names |
+
+## 4. Bring it up, one step at a time
+
+Go on only when a step works, and keep each step's output. Start with the simulator. It needs no card and runs on Linux, and it catches a wrong order of steps or a write to the wrong place. It can't tell whether a register value is right for the real chip, because it believes the same headers as the driver.
+
+```sh
+CXX=g++ ci/gfx11_sim.sh                                          # or gfx10, gfx12
+amdgpu/build.sh linux
+build/windfall-amdgpu --rom vbios.bin info                       # the VBIOS and its connectors, without the card
+build/windfall-amdgpu fw-check --fw firmware --chip navi32       # the firmware files
+```
+
+Then on the card, as root. Unload `amdgpu` first, or start Linux without it, and use the card for no picture. `WINDFALL_PCI` is its address:
+
+```sh
+export WINDFALL_PCI=0000:03:00.0
+build/windfall-amdgpu post                       # runs the VBIOS. The card's memory answers after it
+build/windfall-amdgpu gfx-status                 # reads only. The block versions are those from step 1
+build/windfall-amdgpu gfx-test --fw firmware     # firmware, power management, rings and a compute shader
+build/windfall-amdgpu clocks                     # plausible watts, temperatures and fan speed
+build/windfall-amdgpu gfx-reset                  # Navi 32 and 48. Then remove the card from the bus and scan it again
+```
+
+`gfx-test` prints each stage. Where it stops tells you where to look:
+
+| The last thing that worked | Look at |
+|---|---|
+| Nothing: "not posted" | The VBIOS, and whether the card has power |
+| IP discovery | `is_supported`, and the memory hub's registers |
+| The PSP's bootloader | The `sos` file's name and image list. If the PSP runs already, the card needs a reset first |
+| The PSP's ring | The firmware's order and types, and its trusted memory |
+| The SMU answers | Its features and power table |
+| The RLC's autoload | The SMU's features, and the `rlc`, `imu` and `mes` files |
+| The register write from the ring | The command processor's start addresses and the graphics hub |
+| The fence | Cache flush and write-back addresses |
+| All but the shader | VMID 1's page table, and the shader for this generation |
+
+If a value looks wrong, read the same register under Linux's `amdgpu`, for example with [umr](https://gitlab.freedesktop.org/tomstdenis/umr), and compare.
+
+Then macOS, in this order:
+
+1. The start: `./windfall-mac start` on a Mac, `sudo windfall start` on the Pi. It does what `gfx-test` does and gives the card to macOS. It has to work [without a VBIOS file](../hosts/mac/README.md#save-the-cards-vbios) on a Mac.
+2. Metal: `./windfall-mac test`, or `/usr/local/windfall/windfall-metal-test --system` on the Pi.
+3. Stop and start again, several times, without cutting the power.
+4. A long load, such as `llama-bench`, with `clocks` or `load` beside it: temperature, power and fan stay within the card's limits.
+5. A monitor (`modeset`), then the desktop, sound, 3D and video. Each can come later, in a pull request of its own.
+
+## Keep the card safe
+
+- Leave the power, temperature and fan limits on. If power management doesn't start, the card stays at its boot clocks: don't get around that with fixed clocks or voltages.
+- Never send a power table that was made for another card or read with another chip's layout.
+- Never write to the VBIOS or its chip.
+- Bus mastering stays off until the tests pass. On AMD cards, everything they use is in the card's own memory.
+- One change for each run. After a hang, switch the card's power off before the next one.
+
+## With a coding agent
+
+Give it this file, the output of step 1, and the address of the card's computer if it may use that. Ask it for:
+
+1. The list of differences from step 2 first, with Linux's file and function for each, before any code.
+2. The script that compared the registers, so that you can run it yourself.
+3. A passing simulator before the first run on the card.
+4. The real output of each run. A simulator that passes doesn't mean that the card works.
+
+If it can't find a value in Linux or Mesa, it should say so instead of guessing.
+
+## Open the pull request
+
+- Say what ran on the real card, on which computer, and what ran only in the simulator. Paste the output of `gfx-test` or `start`, and of the Metal test.
+- Run the simulators for the other cards that share the files, and say that those cards need a test.
+- Set only what you tested to ✅ in the [table](../amdgpu/README.md#compatibility). The rest stays "Untested" or ➖.
+- Leave out firmware, VBIOS dumps and recordings.
+- A start that reaches the compute shader is a good first pull request. [#115](https://github.com/geerlingguy/windfall/pull/115) (Navi 14, a sibling of Navi 22) and [#88](https://github.com/geerlingguy/windfall/pull/88) (Navi 32) are examples.
+
+## Example: Navi 33 (RX 7600, RX 7600M XT, GPD G1)
+
+**Nobody has run this yet.** It is step 2 done on paper, from Linux 6.18, Mesa 26.3.3 and linux-firmware. Navi 33 is close to the PRO W7700's Navi 32: `gfx11.cpp` already compiles with Navi 33's headers in place of its own, so a second build of that file should do, with the changes below.
+
+The PCI ID is 7480 for the RX 7600, 7600 XT, 7600S, 7600M XT, 7650 GRE, 7700S and PRO W7600. The RX 7600M XT, which the GPD G1 has, is revision C7. The RX 7600M is 7483 and the PRO W7500 is 7489.
+
+| | Navi 32 (works) | Navi 33 |
+|---|---|---|
+| `GC` | 11.0.3 | 11.0.2 |
+| `MP0`, `MP1` | 13.0.10 | 13.0.7 |
+| `MMHUB` | 3.0.0 headers | 3.0.2, with headers of its own |
+| Copy engines (SDMA) | 6.0.3 | 6.0.2 |
+| `DMU` | 3.2.0 | 3.2.1 |
+| `UVD` | 4.0.0 | 4.0.4 |
+
+What has to change:
+
+- **Graphics hub:** use `gc_11_0_0_offset.h` and its `sh_mask.h`, as Linux does. Of the graphics registers that `gfx11.cpp` uses, all `GCVM_*` and some `GCMC_*` have another offset than in `gc_11_0_3_offset.h`. The rest are the same. Linux also sets `CPG_UTCL1_ERROR_HALT_DISABLE` in `CP_DEBUG` on this one (`gfxhub_v3_0.c`).
+- **Memory hub:** use `mmhub_3_0_2_offset.h` and its `sh_mask.h`. All the registers that `gfx11.cpp` uses move. `is_supported` refuses this version for that reason.
+- **Firmware:** `psp_13_0_7_sos`, `smu_13_0_7`, `sdma_6_0_2`, `gc_11_0_2_` `pfp`, `me`, `mec`, `mes_2`, `mes1`, `imu` and `rlc`, `dcn_3_2_1_dmcub`, and `vcn_4_0_4` for video. Their header versions are ones that `load_firmware` accepts. The names are also in `gfx11_write_card`, `navi_display.inc` and `navi_video.inc`.
+- **Power:** use `smu13_driver_if_v13_0_7.h`, `smu_v13_0_7_ppsmc.h` and `smu_v13_0_7_ppt.c`. The messages that `gfx11.cpp` sends, the clock numbers and the features it checks are the same. So are the power table's size (3972 bytes, 832 into the SMU's table) and the two fields it reads. The metrics are not: 240 bytes instead of 244.
+- **Reset:** Navi 32 takes its mode 1 reset through the SMU's debug mailbox. Navi 33 takes `PPSMC_MSG_Mode1Reset` through the ordinary one (`smu_v13_0_mode1_reset`).
+- **Clock gating:** `soc21.c` doesn't list `AMD_CG_SUPPORT_GFX_MGCG` for 11.0.2, so `gate_clocks` has to leave that part out.
+- **Compiler:** a Navi 33 has 1024 vector registers for each SIMD in wave32, a Navi 32 has 1536. `PACO_GFX11` compiles for Navi 32, so a kernel with many registers and a large threadgroup may not fit. It needs a target of its own (`CHIP_NAVI33`, Mesa's "navi33"), as `PACO_GFX10_1` is for Navi 14.
+- **3D:** in `ac_windfall_drm.c`, `external_rev` is 0x10. Mesa works out the cache sizes of this chip itself, because its firmware reports no L3 cache.
+- **Display:** the registers that Windfall uses are in `dcn_3_2_1_offset.h` with the same offsets, so mostly the firmware's name changes.
+- **Video:** `navi_video.inc` accepts only version 4.0.0.
+
+To find out on the card:
+
+- Whether the PSP gives the SMU its power table, as on the PRO W7700 (`scpm_enabled`). If it doesn't, the driver has to, and `gfx11.cpp` can't do that yet: it stops with a message.
+- How much memory the PSP wants. `gfx11.cpp` leaves room for 256 MiB.
+- On a Mac, how the GPD G1's own dock behaves: its link, and its power after a reset.
+
+## Nvidia cards
+
+Windfall starts chips GA102 to GA107 (RTX 30 series) and GB202 to GB207 (RTX 50 series) with Nvidia's own firmware, which knows each card's memory, power and fan. So another card with one of these chips should need only its PCI ID in `IOPCIMatch` and its name in `model` and `model_name`. On the Pi 5 and the Altra even the ID isn't needed.
+
+- `windfall-nvidia identify` only reads, and prints the chip.
+- [nvidia/README.md](../nvidia/README.md#test-on-a-card) has the tests, for Linux first and then macOS.
+- `ci/nvidia_sim.sh` runs the code against simulated cards.
+
+Other generations, such as the RTX 20 and RTX 40 series, need their own firmware files and boot steps in [gsp.cpp](../nvidia/gsp.cpp), and a compiler target. Nobody has started on that.

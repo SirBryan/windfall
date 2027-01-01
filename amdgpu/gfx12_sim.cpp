@@ -10,6 +10,7 @@
 #include "stock_mac.hpp"
 #include "modes.hpp"
 #define VCN5 1
+#define VCN2 0
 #include "vcn_sim.hpp"
 #include "video_server.hpp"
 #include "../video/client.hpp"

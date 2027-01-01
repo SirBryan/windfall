@@ -7,7 +7,7 @@ Mesa's radeonsi for macOS over Windfall's kernel module, and the desktop rendere
 WindowServer → Metal plug-in (renderer/metal/MalumAltraMetal.m) → shared ring → malum_gpud → AIR to NIR → radeonsi → card
 ```
 
-`build.sh mac` (a Mac with the Command Line Tools) or `build.sh zig` (Linux, no Apple SDK) builds `si_probe`, the check. `../renderer/build.sh` with the same modes also builds the renderer and `rec_replay`. The README's [Changes to Mesa we carry](../README.md) lists the patches. `mesa.patch` is not among them: it is for Malum's llvmpipe renderer (Mesa `a2ca0acb`), which macos-on-ampere builds, and which also uses `air.patch` and `air-textures.patch`.
+`build.sh mac` (a Mac with the Command Line Tools) or `build.sh zig` (Linux, no Apple SDK) builds `si_probe`, the check. `../renderer/build.sh` with the same modes also builds the renderer and `rec_replay`. [Changes to Mesa we carry](#changes-to-mesa-we-carry) lists the patches. `mesa.patch` is not among them: it is for Malum's llvmpipe renderer (Mesa `a2ca0acb`), which macos-on-ampere builds, and which also uses `air.patch` and `air-textures.patch`.
 
 ## Testing the renderer
 
@@ -37,7 +37,7 @@ Metal names textures, samplers and images by index and radeonsi by variable, as 
 - GTT is a block of the kext's host window: RAM below 4 GiB that the GPU reaches through its MC's AGP aperture (GPU address = physical address), mapped cached since the GPU's DMA snoops the CPU's caches. The kext clears the GPU's PCIe Enable No Snoop: with VMID 0 nothing marks a page snooped, and No-Snoop reads miss the CPU's writes. Buffers that need a 32-bit address could stay in VRAM; by default they live in the window instead (`address32_hi` 0), since in VRAM the desktop hangs (boots 30-34, 38); `AC_WINDFALL_LOW32=0` puts them back. `test/host_dma.c` checks the window without Mesa.
 - The shim writes the whole tile-mode table at start-up (as root), even entries that already read right: until they are written again, the CB writes 1D-tiled render targets linearly (boot 38).
 - CPU stores to the VRAM aperture are posted; the shim reads the aperture back before each submission so the GPU sees them.
-- `test/move.js` (osascript -l JavaScript, as the logged-in user): the scripted window-move rate in docs/METRICS.md.
+- `test/move.js` (osascript -l JavaScript, as the logged-in user): the scripted window-move rate in macos-on-ampere's metrics.
 - `test/scroll.html` (open in Safari): a page that scrolls itself and shows its own fps, worst frame and frames over 25 ms in its title. Compare with the renderer's `present times` line, which also counts gaps over 25/50/100 ms and the longest; the next line, `requests a frame`, gives the draws, textures, passes and copies per present and their bytes.
 - How requests travel (`malum_gpu_proto.h`), each part negotiated at `MG_HELLO`, so a renderer and plug-in of different builds still talk:
   - `MG_CAP_RING`: after the hello, requests go through `/private/tmp/malum-gpu.ring`, a 32 MB shared ring; the FIFO only tells the renderer that the client has gone. XNU's FIFO holds 8 KB, so a frame of 1.3 MB cost ~160 sleeps and wakes (Safari: 13 ms a frame).
@@ -53,7 +53,7 @@ Metal names textures, samplers and images by index and radeonsi by variable, as 
 - On a host whose GPU doesn't snoop the CPU's caches (Pi 5), each submission flushes only the host-memory buffers on its list. `AC_WINDFALL_SYNC_ALL=1` flushes the whole GTT block each time, to compare.
 - `mac_stubs.c` fails the libelf, legacy radeon and dma-buf calls radeonsi links against but never makes here.
 
-`test/si_probe.c` is the check. Built for Linux (macos-on-ampere does), it also records a card. DCC and 2D tiling are off by default because they still fail on macOS but not on Linux; see the bring-up log, boots 17-21.
+`test/si_probe.c` is the check. Built for Linux (macos-on-ampere does), it also records a card. DCC and 2D tiling are off by default because they still fail on macOS but not on Linux.
 
 ## Navi 22 (RX 6700 XT)
 
@@ -110,6 +110,14 @@ shifts between Mesa versions. Drop each one once a Mesa release we use has it.
 | `getBytes` of a multisample texture gives all samples of a texel side by side, as Apple does. Chess finds what was clicked this way | `air-getbytes.patch` in the renderer | No: Metal's front end only |
 | `sinpi`, `cospi` and `tanpi` don't use the card's sine, unpacked colors are the nearest floats, a sampler's level bounds are in steps of 1/64, and a sum over the SIMD group before a discard counts the pixels that are left, as Apple does | `air-exact.patch` in the renderer | No: Metal's front end only |
 | Quad operations read the pixels of a quad that a shape or the target's edge cuts off, and one row of texels is copied with 0 bytes per row, as Apple does | `air-edges.patch` in the renderer | No: Metal's front end only |
+| A fast `powr` whose exponent isn't a constant: `powr(0, 0)`, `powr(1, INFINITY)` and `powr(1, NAN)` are NaN, as Apple's | `air-powr.patch` in the renderer | No: Metal's front end only |
+| Each sampler of an `array<sampler, N>` is bound, not only the first | `air-sampler-arrays.patch` in the renderer | No: Metal's front end only |
+| Each texture of an `array<texture2d<...>, N>` at program scope is bound, not only the first | `air-scope-textures.patch` in the renderer | No: Metal's front end only |
+| Copies between buffers and textures whose region, slice or rows lie outside, some of them because a sum passed 32 bits, are refused. They ended the app's renderer | `air-bounds.patch` in the renderer | No: Metal's front end only |
+| Passes into a level or slice that an attachment doesn't have, and clears of a texture that can't be an attachment, are refused | `air-attachments.patch` in the renderer | No: Metal's front end only |
+| Textures larger than Metal has are refused: Gallium counts slices in 16 bits, so one of 65,537 had memory for one | `air-sizes.patch` in the renderer | No: Metal's front end only |
+| A texture over a buffer whose rows are shorter than its texels is refused | `air-rows.patch` in the renderer | No: Metal's front end only |
+| Regions that cut through a compressed block, and views of blocks as texels, are refused | `air-blocks.patch` in the renderer | No: Metal's front end only |
 | Loops that are entered in more than one place, such as a `switch` into a loop, lost their end or never finished | `../mesa/patches/loop-entries.patch`, [why](../docs/mesa-fixes.md#loops-that-are-entered-in-more-than-one-place) | A fault in Mesa, not sent |
 | A shader that finds no memory for its code: radeonsi took the failed upload for a success and crashed at the next dispatch. Now it is uploaded again after a wait, or that dispatch is left out and the app gets an error. The threaded context wrote into the transfer of a map that had failed | `mesa-memory.patch`, and `air-memory.patch` in the renderer | Yes: both are faults in Mesa |
 | Images by handle, for Metal's 128 textures a function (radeonsi has 32 texture and 16 image slots): a deleted handle gives its descriptor back, and the bounds check covers them (it had no case for them and ran into undefined behavior) | `mesa-handles.patch`, and `air-slots.patch` in the renderer | Yes: both are faults in Mesa |

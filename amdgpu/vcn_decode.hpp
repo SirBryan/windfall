@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// What the video decoder of a VCN 4.0 or 5.0 block (RDNA3, RDNA4) is told, for H.264 and HEVC pictures (4:2:0; HEVC also with 10 bits).
+// What the video decoder of a VCN 2.0, 4.0 or 5.0 block (RDNA1, RDNA3, RDNA4) is told, for H.264 and HEVC pictures (4:2:0; HEVC also with 10 bits).
 // Portable, without any access to a card. video/stream.hpp makes a Picture out of a coded one.
 // The structures and commands follow Mesa's ac_vcn_dec.c, ac_vcn_dec.h and si_video_dec.c (MIT, Copyright Advanced Micro
 // Devices, Inc.): one surface for each reference ("dynamic DPB, tier 2"), and the shown picture as a linear copy.
+// VCN 2.0 has one buffer for all references, which its firmware divides by itself ("tier 0").
 #include <cstring>
 
 #include "vcn_encode.hpp"
@@ -41,6 +42,13 @@ struct CodedLayout {
         reference = align(refLuma / 2 * 3, 4096), references = uint64_t(reference) * f.slots;
         pitch = align(f.width * sample, 256);
         output = align(pitch * height / 2 * 3, 4096);
+        if (generation == 2) { // as many references as level 5.1 may have
+            const uint32_t pixels = f.width * f.height, blocks = width / 16 * (height / 16);
+            const uint32_t pictures = std::max(f.slots, !f.hevc ? std::min(17u, 184320 / blocks + 1) : pixels >= 4096 * 2000 ? 8u : 17u);
+            refHeight = align(f.height, 64), refLuma = refPitch * refHeight * sample;
+            reference = align(refPitch * refHeight / 4 * (f.bits > 8 ? 9 : 6), 1024);
+            references = (uint64_t(reference) * pictures + 4095) & ~4095ull;
+        }
         if (!f.hevc) context = kMaxSlots * align(width / 16 * align(height / 16, 2) * 192, 256);
         else if (f.bits == 8) context = (width + 255) / 16 * ((height + 255) / 16) * 16 * kMaxSlots + (52u << 10);
         else
@@ -114,7 +122,7 @@ struct Picture {
     uint32_t headerBits = 0; // HEVC: of the slice header, from behind the slice's type to the end of the reference picture sets
     Picture() { memset(static_cast<void *>(&avc), 0, sizeof avc); } // the larger one
 };
-constexpr uint32_t kCodedMessageBytes = 8192, kListsAt = 4096;
+constexpr uint32_t kCodedMessageBytes = 8192, kListsAt = 4096, kFeedbackAt = 6144; // the last one: VCN 2
 
 // One decoding session. What it returns goes to VideoBlock::run; `message` goes to the message buffer before.
 class Decoder {
@@ -122,13 +130,14 @@ public:
     struct Buffers { uint64_t session, context, message, bitstream, output, references; }; // the card's addresses
 
     Decoder(const CodedFormat &f, uint32_t handle, uint32_t generation = 4)
-        : f_(f), l_(f, generation), handle_(handle), tiles_(generation >= 5 ? 1 : 2) {}
+        : f_(f), l_(f, generation), handle_(handle), two_(generation == 2), tiles_(generation >= 5 ? 1 : 2) {}
     virtual ~Decoder() = default;
     const CodedLayout &layout() const { return l_; }
 
     virtual std::vector<uint32_t> begin(const Buffers &b, std::vector<uint32_t> &message) const {
         const uint32_t header = 40, bytes = 16;
         message = {header, header + bytes, 1, 0, handle_, 0, /* index: */ 1, header, bytes, 0, codec(), 0, f_.width, f_.height};
+        if (two_) return Packets().set(5, b.session).set(0, b.message).ib();
         Commands c;
         c.set(SESSION, b.session), c.set(MESSAGE, b.message);
         return c.ib();
@@ -179,6 +188,15 @@ public:
         if (f_.hevc) memcpy(lists, &p.lists, sizeof p.lists);
         else memcpy(lists, p.lists.small, 6 * 16), memcpy(lists + 6 * 16, p.lists.medium, 2 * 64);
 
+        if (two_) {
+            m[2] = 2; // without the surfaces
+            d[1] = 0, d[5] = uint32_t(l_.references), d[17] = 0, d[21] = d[22] = d[29] = 0; // tiled as the firmware likes; RDECODE_ARRAY_MODE_ADDRLIB_SEL_GFX10
+            d[40] = 0, d[41] = align(f_.width / 2, f_.bits > 8 ? 64 : 32);
+            if (!f_.hevc) m[codecAt / 4 + offsetof(AvcMessage, spsFlags) / 4] |= 1u << 7; // RDECODE_SPS_INFO_H264_EXTENSION_SUPPORT_FLAG
+            m[kFeedbackAt / 4] = m[kFeedbackAt / 4 + 1] = 44; // rvcn_dec_feedback_header_t
+            return Packets().set(5, b.session).set(0, b.message).set(1, b.references).set(0x206, b.context).set(0x204, b.message + kListsAt)
+                .set(3, b.message + kFeedbackAt).set(0x100, b.bitstream).set(2, b.output).ib(true);
+        }
         Commands c;
         c.set(SESSION, b.session), c.set(MESSAGE, b.message), c.set(CONTEXT, b.context), c.set(LISTS, b.message + kListsAt);
         c.set(BITSTREAM, b.bitstream), c.set(TARGET, b.output);
@@ -198,11 +216,26 @@ protected:
         }
         std::vector<uint32_t> ib() { return std::move(p); }
     };
+    // VCN 2: type 0 packets, each a register of the block by its own address and a value; RDECODE_CMD_*
+    struct Packets {
+        static constexpr uint32_t kCommand = 0x503, kData0 = 0x504, kData1 = 0x505, kControl = 0x506, kNothing = 0x53f;
+        std::vector<uint32_t> p;
+        Packets &set(uint32_t what, uint64_t at) {
+            p.insert(p.end(), {kData0, uint32_t(at), kData1, uint32_t(at >> 32), kCommand, what << 1});
+            return *this;
+        }
+        std::vector<uint32_t> ib(bool starts = false) {
+            if (starts) p.insert(p.end(), {kControl, 1});
+            while (p.size() % 16) p.insert(p.end(), {kNothing, 0});
+            return std::move(p);
+        }
+    };
     uint32_t codec() const { return f_.hevc ? 0x10 : 7; } // RDECODE_CODEC_H265, RDECODE_CODEC_H264_PERF
 
     CodedFormat f_;
     CodedLayout l_;
     uint32_t handle_;
+    bool two_;
     uint32_t tiles_; // how references are tiled: ADDR_SW_256B_D of GFX11, or RDECODE_VCN5_256B_D
 };
 

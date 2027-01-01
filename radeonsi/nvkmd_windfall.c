@@ -63,6 +63,7 @@ int IOObjectRelease(io_object_t object);
 int IOConnectCallMethod(io_connect_t c, uint32_t sel, const uint64_t *in, uint32_t nin, const void *in_struct,
                         size_t in_bytes, uint64_t *out, uint32_t *nout, void *out_struct, size_t *out_bytes);
 int IOConnectMapMemory64(io_connect_t c, uint32_t type, unsigned task, uint64_t *addr, uint64_t *size, uint32_t opt);
+#include "windfall_connect.h"
 void vram_fixup_install(void *base, uint64_t size); /* vram_fixup.c */
 #define IO_TIMEOUT 0xe00002d6 /* kIOReturnTimeout */
 #define IO_BUSY 0xe00002d5    /* kIOReturnBusy */

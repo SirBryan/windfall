@@ -11,7 +11,7 @@ Do this in the same pull request as any Windfall work that brings a new benchmar
 3. `[4682, 'older driver']` shows a remark beside the number. Use it when a result isn't a fair comparison, and remove it after a rerun. Qwen4 results that wait for a rerun because of [issue 382](https://github.com/geerlingguy/windfall/issues/382) are listed in `RECHECK`.
 4. Set `gb` to the number in the Geekbench result's address (`browser.geekbench.com/v7/gpu/NUMBER`). Don't put claim links here.
 5. Put the date, the Windfall version and anything unusual in `source`.
-6. Open the page and check the charts, with "Show" set to "All results" to see slower ones too. Then update the tables under "Benchmark results" in the [main README](../../README.md#benchmark-results).
+6. Open the page and check the charts, with "Show" set to "All results" to see slower ones too. The main README has no results of its own.
 
 A new card also needs its vendor in `CARDS`, which sets the bar's color: AMD red, Nvidia green, Intel blue, built-in gray. A new computer needs a name in `SYSTEMS`. A new benchmark needs a line in `CHARTS`, under its section (Compute, AI / LLM, 3D / Gaming or Video Acceleration), and a column in `table()`.
 
@@ -30,5 +30,18 @@ The "Geometric Mean" chart has no numbers of its own. The page calculates it fro
 | Blender | [`blender-bench.sh`](blender-bench.sh) with Blender 4.2.0 (`card DIR NAME`, `apple DIR` or `cpu DIR`): [our own scene](../../renderer/test/blender/scene.py), 1920x1080, 128 samples, without denoising, adaptive sampling or Cycles' light tree, which cards don't have. It fails if the card didn't render, or if its picture isn't the CPU's |
 | Blender film shot | `ANIMATION=1 blender-bench.sh card DIR NAME` (or `apple DIR`), a long run for the faster GPUs: 70 frames of a shot from ["Sprite Fright"](https://studio.blender.org/films/sprite-fright/) by the Blender Studio (CC-BY 4.0), 2048x858, 16 samples. On an Nvidia card it needs [PR 480](https://github.com/geerlingguy/windfall/pull/480). Try it with `FRAMES=101-103` first. Kernels aren't compiled for the scene's own values, because Blender would do that again for each frame, on the CPU. It downloads the shot (254 MB) and repairs its characters for Blender 4.2; subdivision is off, and some moss, grass and leaves are missing, because Blender 4.2 dropped the geometry nodes that make them. The last line but one shows whether the computer got slower during the run. Enter it as `blender_film: [frames per hour, 'minutes min']` |
 | 4K H.264 and HEVC | [`video-bench.sh`](video-bench.sh), with its two clips from Big Buck Bunny, which `video-bench.sh fetch DIR` downloads from [this release](https://github.com/geerlingguy/windfall/releases/tag/video-clips-1). With a card, set `WRAP="windfall video"`. The charts show the CPUs' `medium` presets |
+
+The settings for Llama on each card, all with `GGML_METAL_SIMDGROUP_MM=1` ([what they do](../../metal/llama.cpp)):
+
+| Card | Settings |
+|---|---|
+| RX 580 and Radeon Pro W5500, in the Pi 5 | `GGML_METAL_MUL_MM_GCN=2 GGML_METAL_ADD_NORM=1` |
+| RX 6700 XT | `GGML_METAL_MUL_MM_GCN=2` |
+| PRO W7700 | `GGML_METAL_MUL_MM_WMMA=1` |
+| RX 9070 XT | `GGML_METAL_MUL_MM_GCN=1`, in the Ampere Altra also `GGML_METAL_ADD_NORM=1 GGML_METAL_CHUNK=44` |
+| RTX 3060, A2000, A4000, 3080 Ti | `GGML_METAL_NVIDIA=1` |
+| RTX PRO 6000 | `GGML_METAL_NVIDIA=1 GGML_METAL_MUL_MM_GCN=1 GGML_METAL_CHUNK=44 GGML_METAL_ADD_NORM=1` |
+
+The RX 6700 XT, PRO W7700 and RX 9070 XT idle in a low-power mode that slows short work down, so Geekbench needs the memory clock held high. Llama runs as fast without it, except on the RX 460, which reads prompts 25% faster with it.
 
 For a stock Mac's own GPU, [`mac-bench.sh`](mac-bench.sh) runs all of these over SSH. It keeps everything in one folder. The games (`mac-bench.sh start games`) also need someone logged in on that Mac's desktop, and vkQuake's folder, with LibreQuake, copied to `~/mac-bench/quake`.

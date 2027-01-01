@@ -35,7 +35,7 @@ The desktop then waits for the command buffer that is running, and not for the o
 
 ### Which hosts
 
-The host has to offer a thread and a clock (`WF_CAP_TURNS`, [kernel/windfall_host.hpp](../kernel/windfall_host.hpp)). Malum on the Altra does. The Pi 5's module doesn't yet, and works as before.
+The host has to offer a thread and a clock (`WF_CAP_TURNS`, [kernel/windfall_host.hpp](../kernel/windfall_host.hpp)). Malum on the Altra does, and the Pi 5's module for Nvidia cards. With an AMD card on the Pi 5, and on a stock Mac, work runs in the order it comes.
 
 ### Tests
 

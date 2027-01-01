@@ -40,14 +40,21 @@ DK='<key>com.apple.developer.driverkit</key><true/><key>com.apple.developer.driv
 ANY='<key>com.apple.developer.driverkit.allow-any-userclient-access</key><true/>'
 profile driver org.windfall.mac.driver "$DK$ANY"
 profile half org.windfall.mac.driver "$DK"
-profile app org.windfall.mac '<key>com.apple.developer.system-extension.install</key><true/>'
+INSTALL='<key>com.apple.developer.system-extension.install</key><true/>'
+profile app org.windfall.mac "$INSTALL"
+profile opener org.windfall.mac "$INSTALL<key>com.apple.developer.driverkit.userclient-access</key><array><string>org.windfall.mac.driver</string></array>"
 
 cp -R "$HERE/../../build/mac/Windfall.app" .
 export WINDFALL_APP=$TMP/Windfall.app
 refuses() { local why=$1 out; shift; if out=$("$HERE/sign.sh" "$@" 2>&1) || ! grep -q "$why" <<<"$out"; then echo "FAILED: should say $why: $out"; exit 1; fi; }
-refuses 'lacks com.apple.developer.driverkit.allow-any' "Apple Development: Windfall test" half.provisionprofile app.provisionprofile
+refuses 'one of them is needed' "Apple Development: Windfall test" half.provisionprofile app.provisionprofile
 refuses 'not for org.windfall.mac.driver' "Apple Development: Windfall test" app.provisionprofile driver.provisionprofile
 refuses 'not a provisioning profile' "Apple Development: Windfall test" driver.plist app.provisionprofile
+# Only the app may open the driver
+"$HERE/sign.sh" "Apple Development: Windfall test" half.provisionprofile opener.provisionprofile
+codesign -d --entitlements - --xml "$WINDFALL_APP" 2>/dev/null | grep -q 'userclient-access</key><array><string>org.windfall.mac.driver<'
+! codesign -d --entitlements - --xml "$WINDFALL_APP/Contents/Library/SystemExtensions/org.windfall.mac.driver.dext" 2>/dev/null | grep allow-any || exit 1
+# Every program may
 "$HERE/sign.sh" "Apple Development: Windfall test" driver.provisionprofile app.provisionprofile 2>&1 | tee sign.log
 grep -q "isn't in driver.provisionprofile" sign.log
 DEXT=$WINDFALL_APP/Contents/Library/SystemExtensions/org.windfall.mac.driver.dext

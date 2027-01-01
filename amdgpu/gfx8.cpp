@@ -1254,6 +1254,16 @@ int gpu_temperature(const Bus &bus) {
     return (t & 0x100) ? -1 : int(t & 0xff); // bit 8 of the field: reading out of range
 }
 
+bool gfx8_load(const Bus &bus, int &percent, int &celsius) {
+    if (!dpm_running(bus)) return false;
+    const CardLock lock;
+    Gpu g{bus};
+    // smu7_read_sensor: SMU74_Firmware_Header.SoftRegisters, and AverageGraphicsActivity in those, 8.8 fixed point
+    percent = int(std::min(((smc_rd(g, smc_rd(g, 0x20030) + 0x3c) & 0xffff) + 0x80) >> 8, 100u));
+    celsius = gpu_temperature(bus);
+    return true;
+}
+
 void print_thermal(const Bus &bus) {
     Gpu g{bus};
     const int temp = gpu_temperature(bus);

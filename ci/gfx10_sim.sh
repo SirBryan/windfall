@@ -14,7 +14,9 @@ for navi14 in 0 1; do
     sim="$root/build/gfx10_sim"
     [ $navi14 = 0 ] || sim="$root/build/gfx10_1_sim"
     "$root/ci/compile.sh" "$sim" -DWINDFALL_SIM_CLOCK -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -DGFX10_1=$navi14 -I"$root/amdgpu" -I"$root/displays" \
-        -I"$root/include" -isystem "$amd/include" -isystem "$amd" -- "$root"/displays/*.cpp "$root/amdgpu/gfx10.cpp" "$root/amdgpu/gfx10_sim.cpp"
+        -I"$root/include" -isystem "$amd/include" -isystem "$amd" -pthread -- "$root"/displays/*.cpp "$root/amdgpu/gfx10.cpp" "$root/amdgpu/gfx10_sim.cpp" \
+        "$root/amdgpu/video_server.cpp"
     "$sim" "$fw"
     "$sim" "$fw" pi
 done
+"$root/ci/check_streams.sh" "$fw"

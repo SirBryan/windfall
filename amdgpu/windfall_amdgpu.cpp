@@ -35,7 +35,9 @@
 #include "hda.hpp"
 #include "sound_mac.hpp"
 #include "gfx8.hpp"
+#include "navi_rom.hpp"
 #include "polaris_rom.hpp"
+#include "soc15.hpp"
 #include "pm/windfall_pm.h"
 #include "video_server.hpp"
 #include "windfall_abi.h"
@@ -290,6 +292,20 @@ void card_wr(void *cookie, uint32_t reg, uint32_t value) { static_cast<Device *>
 io_connect_t open_accelerator();
 int g_romLock = -1; // held while this process may use the SMC's index register
 void load_rom(Device &dev, const char *path);
+std::vector<uint8_t> read_navi_rom(Device &dev) {
+    namespace amd = windfall::amdgpu;
+    const amd::CardLock lock; // another tool may use the same index registers
+    dev.soc15 = true;
+    const amd::Bus bus{&dev, card_rd, card_wr, dev.vram, dev.vramSize, dev.deviceId, dev.revision};
+    const amd::Card card(bus);
+    std::vector<uint8_t> rom;
+    if (amd::gfx10_wait_boot(bus)) { // the same register on every Navi
+        const uint64_t bytes = uint64_t(amd::gfx10_memsize(bus)) << 20;
+        if (bytes) rom = windfall::navi_rom([&](uint32_t reg) { return dev.rd(reg); }, [&](uint32_t reg, uint32_t v) { dev.wr(reg, v); },
+                                            windfall::find_navi_rom([&](uint64_t at) { return card.vr(at); }, bytes));
+    }
+    return rom;
+}
 // A kernel with WF_CAP_IDS (the Altra): WF_SEL_IDS gives the IDs and sizes, WF_MAP_REGS the register
 // BAR (root only), 2 the kext's copy of the option ROM and 0 the VRAM aperture.
 enum class Open { Look, Start, NoRom };
@@ -336,7 +352,9 @@ void open_hardware(Device &dev, [[maybe_unused]] Open why = Open::Look) {
             if (dev.rom.empty()) die("could not read the VBIOS from the card: set WINDFALL_ROM to a file with it");
             printf("Read the VBIOS from the card\n");
         } else {
-            die("this host has no copy of the card's VBIOS: set WINDFALL_ROM to a file with it");
+            dev.rom = read_navi_rom(dev);
+            if (dev.rom.empty()) die("could not read the VBIOS from the card: set WINDFALL_ROM to a file with it");
+            printf("Read the VBIOS from the card\n");
         }
         dev.offline = false;
         if (dev.deviceId != ids[0]) die("%s is the VBIOS of card 0x%04x, not of this one (0x%04x)", path, dev.deviceId, unsigned(ids[0]));
@@ -604,9 +622,11 @@ int video_service(const windfall::amdgpu::Bus &bus, const char *fwDir) {
     g_accel = open_accelerator();
     VideoHost host;
     host.vram = bus.vram;
-    const bool polaris = !windfall::amdgpu::is_navi32(bus.deviceId) && !windfall::amdgpu::is_navi48(bus.deviceId);
+    const bool navi14 = windfall::amdgpu::is_navi14(bus.deviceId);
+    const bool polaris = !navi14 && !windfall::amdgpu::is_navi32(bus.deviceId) && !windfall::amdgpu::is_navi48(bus.deviceId);
     host.start = [&] {
         if (polaris) return windfall::amdgpu::gfx8_video(bus, fwDir);
+        if (navi14) return windfall::amdgpu::navi14::gfx10_video(bus, fwDir);
         return windfall::amdgpu::is_navi48(bus.deviceId) ? windfall::amdgpu::gfx12_video(bus, fwDir) : windfall::amdgpu::gfx11_video(bus, fwDir);
     };
     host.allocate = [&](uint64_t bytes, bool high, uint64_t &offset) {
@@ -696,6 +716,8 @@ int video_service(const windfall::amdgpu::Bus &bus, const char *fwDir) {
 #ifdef WINDFALL_MAC
     host.everything = true; // the CPU reaches 256 MiB of a card in a dock, and clients get 32 of them
 #endif
+    if (navi14 && bus.vramSize <= 256u << 20) host.everything = true; // clients get 32 of them
+    host.flush = !(kernel_caps() & WF_CAP_COHERENT);
     if (polaris) { // of its 256 MiB the desktop has most
         host.everything = true;
         host.back = [&](uint64_t from, uint64_t bytes, const std::vector<windfall::amdgpu::HostMemory> &to) { return fill_vram(&to, from, bytes, true); };
@@ -3279,13 +3301,13 @@ void usage() {
             "                                         (Navi 32 and 48: --power-limit, --sclk-max)\n"
             "       sudo windfall-amdgpu gfx-reset   (Navi 32 and 48: stop everything on the card; then scan its PCI bus again and post it)\n"
             "       windfall-amdgpu gfx-stop   (a stock Mac: the card as after power-on, for the next gfx-init; needs no VBIOS)\n"
+            "       windfall-amdgpu load       (a stock Mac: how busy the running card is, and its temperature; needs no VBIOS)\n"
             "       sudo windfall-amdgpu run-kernel FILE.paco [--check fill-buffer|copy-bytes] [--fw DIR] [--chip NAME]\n"
             "       sudo windfall-amdgpu gfx-init [--fw DIR] [--chip NAME] [--no-pm] [--power-limit W] [--sclk-max MHZ] [--mclk-max MHZ] [--pp-feature MASK] [--mclk-high]\n"
-            "                                         (Navi 14: boot clocks, unless --pm or another power option is given)\n"
             "                                         (--mclk-high: as clocks --mclk-level max, at every start)\n"
             "                                         [--tiling FILE]  (radeonsi: amdgpu's tiling tables from a recording)\n"
             "                                         (Navi 14: also --pp-step, the SMU's features one by one, --pp-pll, the engine clock from its PLL, and --pp-soft-table, the firmware's power table; --pp-patch OFFSET:HEX changes a word of the table)\n"
-            "                                         (Navi 22: --no-pm, --power-limit, --sclk-max; --pp-feature takes SMU feature bits)\n"
+            "                                         (Navi 14 and 22: --no-pm, --power-limit, --sclk-max; --pp-feature takes SMU feature bits)\n"
             "                                         [--card FILE]    (Navi cards: writes the card's description, for radeonsi)\n"
             "                                         [--pcie-gen N | --no-pcie-retrain]  (default: the fastest PCIe speed)\n"
             "                                         (start the GPU with power management, give the ring to the kernel)\n"
@@ -3293,7 +3315,7 @@ void usage() {
             "       sudo windfall-amdgpu turns [on|off]   (how long the desktop's and other programs' work waited since the last call;\n"
             "                                         on, the default: programs take turns, the desktop first; off: in the order it comes)\n"
             "       windfall-amdgpu client-run FILE.paco [--check fill-buffer|copy-bytes]   (no sudo; after gfx-init)\n"
-            "       sudo windfall-amdgpu [--fw DIR] video   (Navi 32 and 48: share the video block; launchd runs it)\n"
+            "       sudo windfall-amdgpu [--fw DIR] video   (Navi 14, 32 and 48, Polaris: share the video block; launchd runs it)\n"
             "       windfall-amdgpu encode FILE.nv12 --size WxH [--fps N]   (no sudo; raw frames to FILE.nv12.h264 and .hevc)\n"
             "       windfall-amdgpu decode FILE.h264|FILE.hevc   (no sudo; to FILE.h264.yuv: NV12, or P010 with 10 bits)\n"
             "       windfall-amdgpu host-test [STEPS]   (no sudo; GPU access to host memory, step by step)\n"
@@ -3938,6 +3960,7 @@ int run_navi14(const Device &dev, atom::Context *ctx, const std::string &cmd, co
                command_crev(ctx, kDIG1TransmitterControl), command_crev(ctx, kSetPixelClock), command_crev(ctx, kEnableDispPowerGating));
         return dev.offline ? 0 : navi14::gfx10_display_port(bus, vbios); // desk-auto.sh asks every few seconds
     }
+    if (cmd == "video") return video_service(bus, fwDir);
     uint16_t table = 0, size = 0;
     uint8_t tf = 0, tc = 0;
     const auto whole = [&] { return size_t(table) + size <= dev.rom.size() && size > 8; };
@@ -4078,6 +4101,16 @@ int run_navi48(const Device &dev, atom::Context *ctx, const std::string &cmd, co
     return post_navi(dev, ctx, scratch7);
 }
 
+// `load`, for the menu bar icon (hosts/mac/app/menu.mm), which reads the last line. -1: no reading
+int show_load(const Device &dev, bool navi14, bool navi22, bool navi32, bool navi48) {
+    namespace amd = windfall::amdgpu;
+    int percent = -1, celsius = -1;
+    const auto read = navi14 ? amd::navi14::gfx10_load : navi22 ? amd::gfx10_load : navi32 ? amd::gfx11_load : navi48 ? amd::gfx12_load : amd::gfx8_load;
+    if (!read(navi_bus(dev), percent, celsius)) return 1;
+    printf("load %d%%, %d C\n", percent, celsius);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -4093,7 +4126,7 @@ int main(int argc, char **argv) {
     int profile = -1;
     int pcieGen = 0;
     int fanPct = -1;
-    bool noPm = false, wantPm = false, mclkHigh = false, ppStep = false, ppPll = false, ppSoft = false;
+    bool noPm = false, mclkHigh = false, ppStep = false, ppPll = false, ppSoft = false;
     std::vector<std::pair<uint32_t, uint16_t>> ppPatches;
     uint32_t powerLimitW = 0, sclkMaxMHz = 0, mclkMaxMHz = 0;
     uint64_t ppFeature = 0; // Polaris: amdgpu's PP_FEATURE_MASK; Navi 22: SMU feature bits
@@ -4133,7 +4166,7 @@ int main(int argc, char **argv) {
             mclkLevel = v == "max" ? kMclkLevelMax : v == "auto" ? kMclkLevelAuto : int(strtol(v.c_str(), nullptr, 10));
         }
         else if (a == "--no-pm") noPm = true;
-        else if (a == "--pm") wantPm = true;
+        else if (a == "--pm") continue; // the default; Navi 14 once needed it, and an installed gfx-init.args may still have it
         else if (a == "--mclk-high") mclkHigh = true;
         else if (a == "--pp-step") ppStep = true;
         else if (a == "--pp-pll") ppPll = true;
@@ -4171,13 +4204,14 @@ int main(int argc, char **argv) {
     const std::string cmd = command;
     if (cmd != "info" && cmd != "modeset" && cmd != "pattern" && cmd != "off" && cmd != "play" &&
         cmd != "desktop" && cmd != "gfx-status" && cmd != "gfx-test" && cmd != "gfx-reset" && cmd != "gfx-stop" && cmd != "run-kernel" && cmd != "gfx-init" &&
-        cmd != "client-run" && cmd != "clocks" && cmd != "host-test" && cmd != "pcie" && cmd != "snapshot" &&
+        cmd != "client-run" && cmd != "clocks" && cmd != "load" && cmd != "host-test" && cmd != "pcie" && cmd != "snapshot" &&
         cmd != "post" && cmd != "fw-check" && cmd != "mirror" && cmd != "mirror-off" && cmd != "regs" && cmd != "gfx-ready" &&
         cmd != "display-status" && cmd != "display-edid" && cmd != "display-watch" && cmd != "display-link-on" && cmd != "display-link-off" &&
         cmd != "power" && cmd != "displays" && cmd != "power-tables" && cmd != "audio" && cmd != "video" && cmd != "video-door" && cmd != "encode" && cmd != "decode" && cmd != "turns" && cmd != "describe")
         usage();
     if (cmd == "audio") return play_sound();
     if (cmd == "gfx-ready") return gpu_running() ? 0 : 1;
+    if (cmd == "load" && !gpu_running()) return printf("The card is not started\n"), 1;
     if (cmd == "host-test") return host_test(video.path ? atoi(video.path) : 99);
     if (cmd == "turns" && (!video.path || !strcmp(video.path, "on") || !strcmp(video.path, "off")))
         return show_turns(video.path ? video.path : "");
@@ -4202,7 +4236,7 @@ int main(int argc, char **argv) {
         load_rom(dev, romPath);
     } else {
 #ifdef WINDFALL_MAC
-        open_hardware(dev, cmd == "gfx-init" ? Open::Start : cmd == "gfx-stop" || cmd == "video" ? Open::NoRom : Open::Look);
+        open_hardware(dev, cmd == "gfx-init" ? Open::Start : cmd == "gfx-stop" || cmd == "load" || cmd == "video" ? Open::NoRom : Open::Look);
 #else
         open_hardware(dev);
 #endif
@@ -4210,16 +4244,14 @@ int main(int argc, char **argv) {
     const bool navi22 = windfall::amdgpu::is_navi22(dev.deviceId);
     const bool navi32 = windfall::amdgpu::is_navi32(dev.deviceId);
     const bool navi14 = windfall::amdgpu::is_navi14(dev.deviceId);
-    // The first W5500 under macOS stopped when the SMU raised its engine clock: boot clocks, unless power management is asked for
-    if (navi14 && cmd == "gfx-init" && !wantPm && !ppStep && !ppPll && !ppSoft && !ppFeature && ppPatches.empty() && !powerLimitW && !sclkMaxMHz && !mclkHigh)
-        noPm = true;
     const bool navi48 = windfall::amdgpu::is_navi48(dev.deviceId);
     dev.soc15 = navi14 || navi22 || navi32 || navi48;
 #ifdef WINDFALL_MAC
     if (cmd == "gfx-stop") return stop_card(dev);
 #endif
+    if (cmd == "load") return show_load(dev, navi14, navi22, navi32, navi48);
     const int polaris = polaris_chip(dev.deviceId, dev.revision);
-    if (cmd == "video" && !navi32 && !navi48 && !polaris) return printf("No video encoder for this card yet\n"), 0; // launchd leaves it at that
+    if (cmd == "video" && !navi14 && !navi32 && !navi48 && !polaris) return printf("No video encoder for this card yet\n"), 0; // launchd leaves it at that
     if (cmd == "video" && polaris) return video_service(navi_bus(dev), fwDir);
 #ifdef WINDFALL_MAC
     if (cmd == "video") return video_service(navi_bus(dev), fwDir); // without the VBIOS

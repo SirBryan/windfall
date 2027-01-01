@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// What the video encoder of a VCN 4.0 or 5.0 block (RDNA3, RDNA4) is told: its command packages, and the H.264 and HEVC headers that
+// What the video encoder of a VCN 2.0, 4.0 or 5.0 block (RDNA1, RDNA3, RDNA4) is told: its command packages, and the H.264 and HEVC headers that
 // the driver writes itself. Portable, without any access to a card.
 // The packages follow Mesa's radeonsi (radeon_vcn_enc*.c, ac_vcn_enc.c: MIT, Copyright Advanced Micro Devices, Inc.); the
 // headers follow ITU-T H.264 and H.265. One reference picture, no B pictures, 8 bits, 4:2:0.
@@ -233,7 +233,7 @@ public:
     };
     // generation: of VCN. firmwareInterface: the minor version; Mesa knows them up to these
     Encoder(const Format &f, uint32_t firmwareInterface, uint32_t generation = 4)
-        : f_(f), l_(f), five_(generation >= 5), minor_(std::min(firmwareInterface, five_ ? 10u : 15u)) {}
+        : f_(f), l_(f), two_(generation == 2), five_(generation >= 5), minor_(std::min(firmwareInterface, two_ ? 20u : five_ ? 10u : 15u)) {}
     virtual ~Encoder() = default;
     const Layout &layout() const { return l_; }
     const Format &format() const { return f_; }
@@ -244,11 +244,11 @@ public:
         start(b, 0);
         op(kInitialize);
         std::vector<uint32_t> init = {f_.hevc ? 0u : 1u, l_.width, l_.height, l_.width - f_.width, l_.height - f_.height};
-        init.resize(five_ ? 10 : 11);
+        init.resize(two_ ? 8 : five_ ? 10 : 11);
         put(3, init);
         put(4, {1, 1});
         put(6, {rate_control(), 64}); // the buffer starts full
-        put(0x18, {0});
+        if (!two_) put(0x18, {0});
         put(5, {0});
         const uint32_t peak = std::max(f_.peak, f_.bitrate);
         const auto each = [&](uint32_t rate) { return uint64_t(rate) * f_.fpsDen / f_.fpsNum; };
@@ -256,7 +256,9 @@ public:
         put(7, {f_.bitrate, peak, f_.fpsNum, f_.fpsDen, f_.vbvBits ? f_.vbvBits : peak, uint32_t(each(f_.bitrate)),
                 uint32_t(each(peak)), uint32_t((rest << 32) / f_.fpsNum)});
         put(5, {0});
-        put(five_ ? 8 : 0x1d, {f_.qp, std::min(f_.qp + 2, 51u), std::min(f_.qp + 4, 51u), 0, 51, 0, 51, 0, 51, 0, 0, 0, 0, 0, 0, 0});
+        std::vector<uint32_t> limits = {f_.qp, std::min(f_.qp + 2, 51u), std::min(f_.qp + 4, 51u), 0, 51, 0, 51, 0, 51};
+        limits.resize(two_ ? 15 : 16);
+        put(five_ ? 8 : 0x1d, limits);
         op(kInitRc), op(kInitRcVbv);
         return finish();
     }
@@ -273,10 +275,12 @@ public:
         const bool cabac = f_.profile != 66;
         if (f_.hevc) {
             if (five_) put(0x100002, {0, 0, 0, 0, 0, 1, 1, 1, 0, f_.bitrate != 0});
+            else if (two_) put(0x100002, {0, 0, 0, 0, 0, 1, 1, f_.bitrate != 0});
             else put(0x100002, {0, 0, 0, 0, 0, 1, 1, 1, f_.bitrate != 0});
             put(0x100003, {1, 0, 0, 0, 0, 0, 0});
         } else {
             if (five_) put(0x200002, {0, cabac, 0, /* 8x8 transforms: */ 0, 1, 1, f_.profile, h264_level(f_), 0, 0});
+            else if (two_) put(0x200002, {0, cabac, 0, 1, 1, f_.profile, h264_level(f_)});
             else put(0x200002, {0, cabac, 0, 1, 1, f_.profile, h264_level(f_), 0, 0});
             put(0x200004, {0, 0, 0, 0, 0});
         }
@@ -290,6 +294,7 @@ public:
         params.push_back(recon);
         put(0xf, params);
         if (five_) reference_lists(before, poc);
+        else if (two_ && !f_.hevc) put(0x200003, {0, 0, 0, ~0u}); // frames; no second reference
         else if (!f_.hevc)
             put(0x200003, {0, poc, 0, key ? 0u : sinceKey_ == 1 ? 2u : 1u, 0, 0, key ? 0 : poc - 2, ~0u, 0, 0, 0, 0, ~0u, 0, 0, 0, 0, 1});
         if (five_) references5(b.references);
@@ -300,8 +305,8 @@ public:
         put(0x14, {0, 0, 0, 0});
         put(0xc, {0, 0, 0, 0, 0, 0, 0}); // NV12; both ranges alike, so that nothing is converted
         put(0xd, std::vector<uint32_t>(five_ ? 5 : 4)); // 8 bits
-        // The fastest preset can't do SAO
-        op(kPreset + std::max(f_.preset, f_.hevc ? 1u : 0u));
+        // The fastest preset can't do SAO, and high quality came with VCN 4
+        op(kPreset + std::clamp(f_.preset, f_.hevc ? 1u : 0u, two_ ? 2u : 3u));
         op(kEncode);
         ++frames_, ++sinceKey_;
         return finish();
@@ -331,13 +336,14 @@ protected:
     }
     void op(uint32_t id) { put(id, {}); }
     void start(const Buffers &b, uint32_t feedbacks) {
-        ib_ = {16, 0x30000001, 2, 0}; // RADEON_VCN_ENGINE_INFO, for the encoder; finish() fills in the size
-        put(1, {1u << 16 | minor_, hi(b.session), lo(b.session), 0});
+        if (two_) ib_.clear();
+        else ib_ = {16, 0x30000001, 2, 0}; // RADEON_VCN_ENGINE_INFO, for the encoder; finish() fills in the size
+        put(1, {1u << 16 | minor_, hi(b.session), lo(b.session), two_}); // VCN 2: RENCODE_ENGINE_TYPE_ENCODE
         task_ = ib_.size();
         put(2, {0, ++taskId_, feedbacks});
     }
     std::vector<uint32_t> finish() {
-        ib_[3] = uint32_t(ib_.size()) * 4;
+        if (!two_) ib_[3] = uint32_t(ib_.size()) * 4;
         ib_[task_ + 2] = uint32_t(ib_.size() - task_) * 4;
         return std::move(ib_);
     }
@@ -350,12 +356,13 @@ protected:
         }
     }
     void references(uint64_t at) {
-        std::vector<uint32_t> p = {hi(at), lo(at), 2, l_.recPitch, l_.recPitch, 2}; // tiled as RENCODE_REC_SWIZZLE_MODE_256B_D
+        std::vector<uint32_t> p = {hi(at), lo(at), two_ ? 1u : 2u, l_.recPitch, l_.recPitch, 2}; // RENCODE_REC_SWIZZLE_MODE_256B_S, _D
         for (uint32_t i = 0; i < kPictures; ++i) {
             const uint32_t from = i * (l_.recLuma + l_.recChroma);
-            p.insert(p.end(), {i < 2 ? from : 0, i < 2 ? from + l_.recLuma : 0, 0, 0});
+            p.insert(p.end(), {i < 2 ? from : 0, i < 2 ? from + l_.recLuma : 0});
+            if (!two_) p.insert(p.end(), {0, 0});
         }
-        p.resize(p.size() + 2 + 4 * kPictures + 5); // no first pass
+        p.resize(p.size() + (two_ ? 2 + 2 * kPictures + 6 : 2 + 4 * kPictures + 5)); // no first pass
         put(0x11, p);
     }
 
@@ -444,7 +451,7 @@ protected:
 
     Format f_;
     Layout l_;
-    bool five_;
+    bool two_, five_;
     uint32_t minor_;
     std::vector<uint32_t> ib_;
     size_t task_ = 0;

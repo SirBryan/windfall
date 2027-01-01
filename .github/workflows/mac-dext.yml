@@ -63,6 +63,28 @@ jobs:
         with:
           name: windfall-extension
           path: build/mac/Windfall.app
+  helper:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Programs reach the card through Windfall.app's helper when only that may open the driver
+        run: hosts/mac/stand_in/helper.sh
+  menu:
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The menu bar icon connects and disconnects the card, by itself and by clicks
+        run: hosts/mac/stand_in/menu.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-pictures
+          path: build/stand-in-menu/*.png
+          if-no-files-found: ignore
   package:
     needs: [test, extension] # the long job, so only once the quick ones pass. A draft gets it if it changes hosts/mac, others once they are ready for review
     if: github.event_name != 'pull_request' || (needs.test.outputs.mac == 'true' && github.event.action != 'ready_for_review') || (needs.test.outputs.mac != 'true' && !github.event.pull_request.draft)
@@ -130,7 +152,7 @@ jobs:
         run: tar xzf windfall-mac.tar.gz && hosts/mac/stand_in/try.sh windfall-mac
   release:
     if: github.ref_type == 'tag'
-    needs: [test, package, list]
+    needs: [test, helper, menu, package, list]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

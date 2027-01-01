@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// A card's video block (navi_video.inc) as the video service sees it.
+// A card's video block (navi_video.inc, vcn2_video.inc) as the video service sees it.
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -32,7 +32,7 @@ struct VideoBlock {
     virtual bool run(const std::vector<uint32_t> &ib, VideoWork what = VideoWork::Decode) = 0;
     virtual uint64_t address(uint64_t offset) const = 0; // the card's for this offset in VRAM
     virtual uint32_t interface() const = 0;              // the minor version of the firmware's encoder
-    virtual uint32_t generation() const = 0;             // of VCN: 4 or 5; 3: UVD 6.3 and VCE 3.4 (polaris_codec.hpp)
+    virtual uint32_t generation() const = 0;             // of VCN: 2, 4 or 5; 3: UVD 6.3 and VCE 3.4 (polaris_codec.hpp)
     // Lets the block reach these pieces, instead of earlier ones, and returns the address where they follow each other; 0:
     // it can't. The last 4 KiB are its own. When run() comes back, what the commands wrote there has arrived.
     virtual uint64_t share(const std::vector<HostMemory> &pieces) = 0;

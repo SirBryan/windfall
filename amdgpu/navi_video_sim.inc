@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The video block of the simulated cards of gfx11_sim.cpp and gfx12_sim.cpp: with CARD_PART the members of Card, without it
-// the checks. The including file defines VCN5 (before vcn_sim.hpp), NAVI(name) for its driver's functions, and REG.
+// The video block of the simulated cards of gfx10_sim.cpp (Navi 14), gfx11_sim.cpp and gfx12_sim.cpp: with CARD_PART the members of Card, without it
+// the checks. The including file defines VCN2 and VCN5 (before vcn_sim.hpp), NAVI(name) for its driver's functions, and REG.
 #ifdef CARD_PART
     // RAM that the video block may write, at a bus address above 64 GiB, and what the MM hub's VMID 0 makes of an address
     static constexpr uint64_t kRam = (1ull << 36) + (3ull << 20);
@@ -25,6 +25,7 @@ bool check_video(Card &c, const windfall::amdgpu::Bus &bus, const std::string &d
     struct Stream { const char *name; Format f; std::unique_ptr<Encoder> encoder; Encoder::Buffers b; std::vector<uint8_t> out; uint64_t base; };
     std::vector<Stream> streams;
     const auto add = [&](const char *name, Format f) { streams.push_back({name, f, nullptr, {}, headers(f), 0}); };
+    const auto work = [](const Stream &s) { return s.f.hevc ? windfall::amdgpu::VideoWork::EncodeHevc : windfall::amdgpu::VideoWork::EncodeH264; };
     Format f;
     f.width = 330, f.height = 242, f.profile = 66, f.keyInterval = 4;
     add("baseline.h264", f);
@@ -33,7 +34,7 @@ bool check_video(Card &c, const windfall::amdgpu::Bus &bus, const std::string &d
     f.hevc = 1, f.fpsNum = 30000, f.fpsDen = 1001, f.height = 714;
     add("main.hevc", f);
     auto v = windfall::amdgpu::NAVI(video)(bus, dir.c_str());
-    if (!v || !c.video.running || v->interface() != VcnSim::kEncoder || v->generation() != 4 + VCN5) return fail("it does not start");
+    if (!v || !c.video.running || v->interface() != VcnSim::kEncoder || v->generation() != VcnSim::kGeneration) return fail("it does not start");
     const auto put = [&](uint64_t at, uint32_t x) { c.vram[at / 4] = x; };
     uint64_t next = 224u << 20;
     for (Stream &s : streams) {
@@ -44,7 +45,7 @@ bool check_video(Card &c, const windfall::amdgpu::Bus &bus, const std::string &d
         s.b.feedback = v->address(next), next += kFeedbackBytes;
         s.b.input = v->address(next), next += l.input;
         s.b.bitstream = v->address(next), next += l.bitstream, s.b.offset = 0;
-        if (next > kBar || !v->run(s.encoder->begin(s.b))) return fail("a session does not begin");
+        if (next > kBar || !v->run(s.encoder->begin(s.b), work(s))) return fail("a session does not begin");
     }
     if (c.video.sessions != streams.size()) return fail("the sessions mix");
     FILE *raw = fopen((dir + "/baseline.nv12").c_str(), "wb");
@@ -57,7 +58,7 @@ bool check_video(Card &c, const windfall::amdgpu::Bus &bus, const std::string &d
             const uint64_t in = s.b.input - v->address(0), out = s.b.bitstream - v->address(0), back = s.b.feedback - v->address(0);
             for (uint32_t i = 0; i < l.input; i += 4) put(in + i, (i * 2654435761u + n) & (i % 1024 < 960 ? ~0u : 0)); // zeros too
             put(back + 4, 0);
-            if (!v->run(s.encoder->frame(s.b))) return fail("a frame fails");
+            if (!v->run(s.encoder->frame(s.b), work(s))) return fail("a frame fails");
             const uint32_t bytes = s.encoder->coded_bytes([&](unsigned i) { return c.vram[(back + 4 * i) / 4]; });
             if (!bytes || bytes > l.bitstream) return fail("a frame has no size");
             const auto *p = reinterpret_cast<const uint8_t *>(&c.vram[out / 4]);
@@ -75,7 +76,7 @@ bool check_video(Card &c, const windfall::amdgpu::Bus &bus, const std::string &d
         }
     fclose(raw);
     for (Stream &s : streams) {
-        if (!v->run(s.encoder->end(s.b))) return fail("a session does not end");
+        if (!v->run(s.encoder->end(s.b), work(s))) return fail("a session does not end");
         FILE *file = fopen((dir + "/" + s.name).c_str(), "wb");
         if (!file) return fail("no file");
         fwrite(s.out.data(), 1, s.out.size(), file), fclose(file);

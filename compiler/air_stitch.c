@@ -31,6 +31,20 @@
 #include <llvm-c/BitReader.h>
 #include <llvm-c/Core.h>
 
+/* without a handler LLVM ends the process at the first bitcode that it can't read */
+static void
+not_the_end(LLVMDiagnosticInfoRef info, void *data)
+{
+}
+
+static LLVMContextRef
+quiet_context(void)
+{
+   LLVMContextRef c = LLVMContextCreate();
+   LLVMContextSetDiagnosticHandler(c, not_the_end, NULL);
+   return c;
+}
+
 enum {
    DT_NONE = 0, DT_STRUCT = 1, DT_ARRAY = 2, DT_FLOAT = 3, DT_FLOAT2X2 = 7, DT_HALF = 16,
    DT_HALF2X2 = 20, DT_INT = 29, DT_UINT = 33, DT_SHORT = 37, DT_USHORT = 41, DT_CHAR = 45,
@@ -485,7 +499,7 @@ mf_air_stitching_reflection(const void *bitcode, size_t size, const char *functi
    *out = NULL;
    *out_size = 0;
 
-   LLVMContextRef lctx = LLVMContextCreate();
+   LLVMContextRef lctx = quiet_context();
    LLVMMemoryBufferRef mb = LLVMCreateMemoryBufferWithMemoryRangeCopy(bitcode, size, "air");
    LLVMModuleRef mod = NULL;
    if (!mb || LLVMParseBitcodeInContext2(lctx, mb, &mod)) {
@@ -619,7 +633,7 @@ mf_air_function_constant_decls(const void *bitcode, size_t size, struct mf_air_f
    w.err = err && err_size ? err : dummy;
    w.err_size = err && err_size ? err_size : sizeof(dummy);
    w.err[0] = '\0';
-   LLVMContextRef lctx = LLVMContextCreate();
+   LLVMContextRef lctx = quiet_context();
    LLVMMemoryBufferRef mb = LLVMCreateMemoryBufferWithMemoryRangeCopy(bitcode, size, "air");
    LLVMModuleRef mod = NULL;
    if (!mb || LLVMParseBitcodeInContext2(lctx, mb, &mod)) {

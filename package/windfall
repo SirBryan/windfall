@@ -20,6 +20,8 @@ DEST=${WINDFALL_DESTDIR:-} # for tests: everything goes below this folder
 ROOT=$DEST/usr/local/windfall
 BUNDLES=$DEST/Library/GPUBundles
 DAEMONS=$DEST/Library/LaunchDaemons
+AGENTS=$DEST/Library/LaunchAgents
+APP=$DEST/Applications/Windfall.app
 SUDOERS=$DEST/etc/sudoers.d/windfall
 COMMAND=$DEST/usr/local/bin/windfall
 HAL=$DEST/Library/Audio/Plug-Ins/HAL
@@ -28,6 +30,9 @@ VIDEO=org.windfall.video
 SOUND=org.windfall.audio
 APPS=org.windfall.apps
 NVIDIA=org.windfall.nvidia
+LOAD=org.windfall.load
+MENU=org.windfall.menu
+MIRROR=org.windfall.mirror
 APPLIST=$BUNDLES/addon-apps # addon_slot.h's ADDON_APPS_LIST
 LOG=/var/log/windfall.log
 FLAG=$BUNDLES/windfall-desktop.on
@@ -35,7 +40,7 @@ FIRMWARE=https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20261124/amdgpu
 NVIDIA_FIRMWARE=https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20261124/nvidia/ga102/gsp
 FILES=(windfall windfall-image windfall-kernel.so windfall-desktop windfall-amdgpu windfall-nvidia windfall-metal-test
     desk-agent.sh desk-auto.sh firmware.sha256 nvidia.sha256 VERSION WindfallMetal.bundle AddonDesktop.bundle
-    WindfallSound.driver WindfallVideo.dylib)
+    WindfallSound.driver WindfallVideo.dylib Windfall.app org.windfall.load.plist org.windfall.menu.plist)
 OPTIONAL=(malum_gpud malum_gpud-nvidia)
 self=${BASH_SOURCE[0]}
 [ ! -L "$self" ] || self=$(readlink "$self")
@@ -163,7 +168,7 @@ install_all() {
         "$HERE/WindfallMetal.bundle/Contents/MacOS/WindfallMetal" "$HERE/AddonDesktop.bundle/Contents/MacOS/AddonDesktop" \
         "$HERE/WindfallSound.driver/Contents/MacOS/WindfallSound"
     stage_kernel "$work/kernel"
-    mkdir -p "$ROOT" "$BUNDLES" "$HAL" "$DAEMONS" "$(dirname "$COMMAND")"
+    mkdir -p "$ROOT" "$BUNDLES" "$HAL" "$DAEMONS" "$AGENTS" "$(dirname "$APP")" "$(dirname "$COMMAND")"
     chown root:wheel "$ROOT"
     chmod 755 "$ROOT"
     # the names until 2026-12
@@ -187,14 +192,20 @@ install_all() {
         "<key>MachServices</key><dict><key>$SOUND</key><true/></dict>
 <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
 <key>ProcessType</key><string>Interactive</string>"
+    put "$ROOT/$LOAD.plist" "$DAEMONS/$LOAD.plist"
+    put "$ROOT/$MENU.plist" "$AGENTS/$MENU.plist"
     ln -sf /usr/local/windfall/windfall "$COMMAND"
     for f in WindfallMetal AddonDesktop; do put "$ROOT/$f.bundle" "$BUNDLES/$f.bundle"; done
     put "$ROOT/WindfallSound.driver" "$HAL/WindfallSound.driver"
+    put "$ROOT/Windfall.app" "$APP"
     switch_kernel
     rm -rf "${BUNDLES:?}/PectinPolaris.bundle" "${ROOT:?}/PectinPolaris.bundle" "${ROOT:?}/polaris-metal-test" "${ROOT:?}/polaris-fw"
-    # the mirror's login item runs its own copy of desk-auto.sh
-    if [ -f "$SUDOERS" ] && [ -n "${SUDO_USER:-}" ]; then
-        sudo -H -u "$SUDO_USER" sh "$ROOT/desk-agent.sh" update || echo "windfall: run windfall mirror on again" >&2
+    # until 2027-01 the mirror was a login item, with no picture before the login
+    if [ -n "${SUDO_USER:-}" ] && sudo -H -u "$SUDO_USER" sh "$ROOT/desk-agent.sh" hand-over >"$work/connector"; then
+        mirror_job "$(cat "$work/connector")"
+        echo "The mirror starts before the login from now on. To take back the right to run windfall-amdgpu as root without a password: windfall mirror off, then on"
+    elif [ -f "$DAEMONS/$MIRROR.plist" ]; then
+        mirror_job "$(cat "$ROOT/mirror/connector" 2>/dev/null || true)"
     fi
     echo "Restart to use it. If macOS then doesn't start, add windfall=0 to cmdline.txt on BOOT."
 }
@@ -207,12 +218,13 @@ uninstall_all() {
         stage_kernel "$work/kernel"
         switch_kernel
     fi
-    [ ! -f "$SUDOERS" ] || mirror off
+    { [ ! -f "$SUDOERS" ] && [ ! -f "$DAEMONS/$MIRROR.plist" ]; } || mirror off
     # What runs now keeps its open files until the restart; stopping it here would freeze a desktop the card draws.
     rm -f "${FLAG:?}" "${COMMAND:?}"
     rm -f "${DAEMONS:?}/${LABEL:?}.plist" "${DAEMONS:?}/org.windfall.desktop.plist" "${DAEMONS:?}/${SOUND:?}.plist" \
-        "${DAEMONS:?}/${VIDEO:?}.plist" "${DAEMONS:?}/${APPS:?}.plist" "${DAEMONS:?}/${NVIDIA:?}.plist" "${APPLIST:?}"
-    rm -rf "${BUNDLES:?}/WindfallMetal.bundle" "${BUNDLES:?}/PectinPolaris.bundle" "${BUNDLES:?}/AddonDesktop.bundle" "${HAL:?}/WindfallSound.driver" "${ROOT:?}"
+        "${DAEMONS:?}/${VIDEO:?}.plist" "${DAEMONS:?}/${APPS:?}.plist" "${DAEMONS:?}/${NVIDIA:?}.plist" "${DAEMONS:?}/${LOAD:?}.plist" \
+        "${AGENTS:?}/${MENU:?}.plist" "${APPLIST:?}"
+    rm -rf "${BUNDLES:?}/WindfallMetal.bundle" "${BUNDLES:?}/PectinPolaris.bundle" "${BUNDLES:?}/AddonDesktop.bundle" "${HAL:?}/WindfallSound.driver" "${APP:?}" "${ROOT:?}"
     echo "Removed. Restart to finish."
 }
 
@@ -291,29 +303,40 @@ start_card() {
     ./windfall-amdgpu gfx-init --fw firmware --card card.txt ${args[@]+"${args[@]}"} $(cat gfx-init.args 2>/dev/null || true)
 }
 
-mirror() { # on [CONNECTOR [MODE]] | off, for the user who ran sudo
-    local user=${SUDO_USER:?run it with sudo from the account whose desktop it is}
+mirror_job() { # [CONNECTOR [MODE]]: runs from the next start on
+    mkdir -p "$ROOT/mirror"
+    rm -f "${ROOT:?}/mirror/connector"
+    [ -z "$1" ] || printf '%s\n' "$1" >"$ROOT/mirror/connector"
+    launchd_job "$MIRROR" "<string>/bin/sh</string><string>/usr/local/windfall/desk-auto.sh</string>
+<string>--scanout-only</string><string>/usr/local/windfall/windfall-amdgpu</string>" \
+        "<key>EnvironmentVariables</key><dict><key>WINDFALL_MIRROR</key><string>/usr/local/windfall/mirror</string></dict>
+<key>KeepAlive</key><true/>
+<key>ProcessType</key><string>Interactive</string>"
+}
+
+mirror() { # on [CONNECTOR [MODE]] | off
     case $1 in
     on)
         [ -x "$ROOT/windfall-amdgpu" ] || die "install Windfall first"
         ! nvidia_card || die "an Nvidia card: windfall nvidia stop, then windfall nvidia start --monitor any"
         case ${2:-0} in *[!0-9]*) die "mirror on [CONNECTOR [MODE]], for example: mirror on 2 1920x1080@60" ;; esac
-        # the login item reads the card's connectors and copies the picture as root, with nobody there to type a password
-        mkdir -p "$(dirname "$SUDOERS")"
-        printf '%s ALL=(root) NOPASSWD: /usr/local/windfall/windfall-amdgpu\n' "$user" >"$SUDOERS.new"
-        chmod 440 "$SUDOERS.new"
-        visudo -cqf "$SUDOERS.new" || { rm -f "${SUDOERS:?}.new"; die "cannot allow $user to run windfall-amdgpu"; }
-        mv "$SUDOERS.new" "$SUDOERS"
-        sudo -H -u "$user" sh "$ROOT/desk-agent.sh" install ${2:+--connector "$2${3:+ $3}"} \
-            /usr/local/windfall/windfall-amdgpu
-        echo "$user may now run windfall-amdgpu as root without a password; mirror off takes that back"
+        mirror_stop
+        mirror_job "${2:-}${3:+ $3}"
+        launchctl bootstrap system "$DAEMONS/$MIRROR.plist"
+        echo "on, also before anyone logs in (log: $LOG)"
         ;;
     off)
-        sudo -H -u "$user" sh "$ROOT/desk-agent.sh" uninstall
-        rm -f "${SUDOERS:?}"
+        mirror_stop
+        rm -rf "${DAEMONS:?}/${MIRROR:?}.plist" "${ROOT:?}/mirror" "${SUDOERS:?}"
+        echo off
         ;;
     *) die "mirror on [CONNECTOR [MODE]] | off" ;;
     esac
+}
+
+mirror_stop() { # and the login item that it was until 2027-01
+    launchctl bootout "system/$MIRROR" 2>/dev/null || true
+    [ -z "${SUDO_USER:-}" ] || sudo -H -u "$SUDO_USER" sh "$ROOT/desk-agent.sh" uninstall >/dev/null
 }
 
 desktop() {

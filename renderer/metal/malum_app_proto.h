@@ -90,7 +90,8 @@ enum {
     MA_MAPPED,  /* struct ma_mapped */
     MA_BARRIER, /* a barrier in a pass: the next draws see what the earlier ones wrote */
     MA_BRING,   /* struct ma_bring */
-    MA_LAST = MA_BRING,
+    MA_CRASH,   /* for tests: the renderer ends here, without a crash report */
+    MA_LAST = MA_CRASH,
 };
 
 /* IDs are the app's, unique over all kinds, never 0 */

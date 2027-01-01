@@ -1,0 +1,17 @@
+Textures larger than Metal has are refused: Gallium counts slices in 16 bits.
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -3966,6 +3966,13 @@ texture_of_shape(struct rwa_device *device, const struct rwa_texture_shape *shap
+       }
+    }
+ 
++   /* Metal's own limits. Gallium counts slices in 16 bits: of 65,537 there was memory for one, and the checks passed all */
++   if (shape->type != RWA_TYPE_TEXTURE_BUFFER && (width > 16384 || height > 16384 || depth > 2048 || layers > 2048)) {
++      say(why, why_size, "a %s of %ux%ux%u with %u slices: Metal has none larger than 16384x16384x2048 or with more than 2048",
++          type_name, width, height, depth, layers);
++      return NULL;
++   }
++
+    enum pipe_texture_target target;
+    unsigned array_size = 1;
+    switch (shape->type) {

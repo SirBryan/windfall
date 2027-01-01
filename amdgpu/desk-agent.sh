@@ -2,7 +2,8 @@
 # Runs desk-auto.sh as a background login item (a LaunchAgent), so the card mirrors the
 # Pi's desktop with no Terminal window open:
 #   sh desk-agent.sh install [--connector "N [MODE]"] [--gfx-init "ARGS"] [path to windfall-amdgpu, default ~/windfall-amdgpu]
-#   sh desk-agent.sh update      new desk-auto.sh for an installed item, used from its next start
+#   sh desk-agent.sh hand-over   removes the item that `windfall mirror on` made until 2027-01 and prints its connector;
+#                                what runs now stays until the restart. Fails if there is none
 #   sh desk-agent.sh uninstall | restart | status
 # The agent uses `desktop --scanout`, which needs no Screen Recording permission, so it
 # works outside Terminal. With --gfx-init, the agent runs `sudo windfall-amdgpu gfx-init ARGS`
@@ -77,11 +78,11 @@ EOF
     launchctl bootstrap "$domain" "$plist"
     echo "installed $label ($plist)"
     ;;
-update)
+hand-over)
     rename_old
-    [ -f "$script" ] || exit 0
-    cp "$here/desk-auto.sh" "$script.new"
-    mv "$script.new" "$script" # a running sh goes on reading the old file
+    grep -q '/usr/local/windfall/' "$plist" 2>/dev/null || exit 1
+    cat "$support/connector" 2>/dev/null || true
+    rm -f "$plist"
     ;;
 uninstall)
     launchctl bootout "$domain/$old" 2>/dev/null || true
@@ -98,7 +99,7 @@ status)
     tail -n 5 "$HOME/Library/Logs/windfall-desk.log" 2>/dev/null || true
     ;;
 *)
-    echo "usage: $0 install [--connector \"N [MODE]\"] [windfall-amdgpu path] | update | uninstall | restart | status" >&2
+    echo "usage: $0 install [--connector \"N [MODE]\"] [windfall-amdgpu path] | hand-over | uninstall | restart | status" >&2
     exit 2
     ;;
 esac

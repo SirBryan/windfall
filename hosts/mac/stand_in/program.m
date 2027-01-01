@@ -2,10 +2,12 @@
 /* Any program that uses Metal: lists the GPUs, and gives the card a command buffer.
  *   program            once
  *   program watch FILE until FILE is there, with what Metal says when a GPU comes or goes
- *   program start|stop the stand-in's part of windfall-amdgpu */
+ *   program start|stop the stand-in's part of windfall-amdgpu
+ *   program state      exit 0: started */
 #import <IOKit/IOKitLib.h>
 #import <Metal/Metal.h>
 #include <objc/runtime.h>
+#include "windfall_connect.h"
 #include "windfall_service.h"
 
 static int hand_off(BOOL start) {
@@ -16,6 +18,14 @@ static int hand_off(BOOL start) {
     if (!r) r = IOConnectCallScalarMethod(conn, WF_SEL_HANDOFF, in, 14, NULL, NULL);
     printf("%s: 0x%x\n", start ? "start" : "stop", r);
     return r != 0;
+}
+
+static int state(void) {
+    uint64_t info[10] = {0};
+    uint32_t n = 10;
+    io_connect_t conn = 0;
+    const io_service_t card = wf_find_accelerator();
+    return !card || IOServiceOpen(card, mach_task_self(), 0, &conn) || IOConnectCallScalarMethod(conn, WF_SEL_INFO, NULL, 0, info, &n) || !info[0];
 }
 
 static const char *opens(io_service_t service) {
@@ -50,6 +60,7 @@ static void list(NSArray<id<MTLDevice>> *all) {
 int main(int argc, char **argv) {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
+        if (argc == 2 && !strcmp(argv[1], "state")) return state();
         if (argc == 2) return hand_off(!strcmp(argv[1], "start"));
         if (argc == 3) {
             id<NSObject> observer = nil;

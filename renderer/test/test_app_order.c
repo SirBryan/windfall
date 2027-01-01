@@ -50,6 +50,7 @@ static void *worker(void *p) {
             ma_order_stall(&q->stalled, 1);
             for (int n = 0; n < 5000 && !__atomic_load_n(&events[j->wait], __ATOMIC_ACQUIRE); n++) ms(1);
             ma_order_stall(&q->stalled, -1);
+            j->gaveUp |= !ma_order_wait(&j->order);
         }
         ms(j->ms);
         pthread_mutex_lock(&sleepLock);
@@ -83,6 +84,70 @@ static void check(const char *name, struct job *jobs, const char *on, const char
     printf("%s %s: %s, %d ms\n", ok ? "ok  " : "FAIL", name, seen, took);
     failed |= !ok;
 }
+static void say(const char *name, int ok) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", name);
+    failed |= !ok;
+}
+/* memory of the app's own (newBufferWithBytesNoCopy:) beside a surface of 100 bytes at 1000 */
+static void memory(const char *name, uintptr_t at, size_t len, int shares) {
+    uint32_t queue[2] = {0};
+    struct ma_order o[3];
+    const struct ma_order_use surface = {5, 1, 1000, 100}, own = {0, 1, at, len};
+    ma_order_add(&o[0], &queue[0], &surface, 1), ma_order_add(&o[1], &queue[1], &own, 1), ma_order_add(&o[2], &queue[0], &own, 1);
+    say(name, ma_order_shared(&o[1]) == shares && ma_order_blocked(&o[1]) == 2 * shares && ma_order_behind(&o[2]) == shares);
+    ma_order_done(&o[0]);
+    say("  and no order among the app's own", !ma_order_shared(&o[1]) && !ma_order_blocked(&o[2]));
+    ma_order_done(&o[1]), ma_order_done(&o[2]);
+    const struct ma_order_use both[] = {{6, 0}, own};
+    ma_order_add(&o[0], &queue[0], both, 2), ma_order_add(&o[1], &queue[1], &surface, 1), ma_order_add(&o[2], &queue[0], both, 2);
+    say("  the same beside another surface", ma_order_blocked(&o[1]) == 2 * shares && ma_order_blocked(&o[2]) == 2 * shares);
+    ma_order_done(&o[0]), ma_order_done(&o[1]), ma_order_done(&o[2]);
+}
+/* B waits for an event, with C behind it in its queue. A, committed later, may go past them; D, later still, did not get to run */
+static void overtaken(void) {
+    uint32_t queue[3] = {0};
+    struct ma_order a, b, c, d;
+    const struct ma_order_use use = {5, 1};
+    for (int past = 1; past >= 0; past--) {
+        ma_order_add(&b, &queue[0], &use, 1), ma_order_add(&c, &queue[0], &use, 1), ma_order_add(&a, &queue[1], &use, 1);
+        ma_order_add(&d, &queue[2], &use, 1);
+        ma_order_stall(&queue[0], 1);
+        const int free = !ma_order_blocked(&a);
+        if (past) ma_order_wait(&a);
+        ma_order_stall(&queue[0], -1);
+        const int order = past ? gOrder.first == &a && a.next == &b && b.next == &c && c.next == &d :
+                                 gOrder.first == &b && b.next == &c && c.next == &a && a.next == &d;
+        say(past ? "one that went past a waiting queue is waited for" : "one that could have, but did not, waits itself",
+            free && order && ma_order_blocked(&b) == 2 * past && ma_order_blocked(&a) == 2 * !past && ma_order_blocked(&d) == 2);
+        ma_order_done(&a);
+        say("  and only until it is done", !ma_order_blocked(&b) && ma_order_behind(&c) && !gOrder.sleepers);
+        ma_order_done(&b), ma_order_done(&c), ma_order_done(&d);
+    }
+    /* D is committed between them, and its queue still busy: A, with another surface, must not take B behind D */
+    const struct ma_order_use other = {6, 1};
+    ma_order_add(&b, &queue[0], &use, 1), ma_order_add(&d, &queue[2], &use, 1), ma_order_add(&a, &queue[1], &other, 1);
+    ma_order_stall(&queue[0], 1);
+    ma_order_wait(&a);
+    ma_order_stall(&queue[0], -1);
+    say("one in between that has not started still waits", !ma_order_blocked(&b) && ma_order_blocked(&d) == 2);
+    ma_order_done(&a), ma_order_done(&b), ma_order_done(&d);
+    /* A's queue sends two past B: they stay in the order they were committed in */
+    ma_order_add(&b, &queue[0], &use, 1), ma_order_add(&a, &queue[1], &use, 1), ma_order_add(&c, &queue[1], &use, 1);
+    ma_order_stall(&queue[0], 1);
+    ma_order_wait(&a), ma_order_wait(&c);
+    ma_order_stall(&queue[0], -1);
+    say("two that went past keep their order", gOrder.first == &a && a.next == &c && c.next == &b && !b.next);
+    ma_order_done(&a), ma_order_done(&b), ma_order_done(&c);
+    /* A and then B get to their events, so neither has gone past the other when A's comes */
+    ma_order_add(&a, &queue[1], &use, 1), ma_order_add(&b, &queue[0], &use, 1);
+    ma_order_wait(&a), ma_order_stall(&queue[1], 1);
+    ma_order_wait(&b), ma_order_stall(&queue[0], 1);
+    ma_order_stall(&queue[1], -1);
+    const int kept = gOrder.first == &a && !ma_order_blocked(&a);
+    ma_order_wait(&a), ma_order_stall(&queue[0], -1);
+    say("two that both wait for events keep theirs", kept && gOrder.first == &a && ma_order_blocked(&b) == 2);
+    ma_order_done(&a), ma_order_done(&b);
+}
 int main(void) {
     enum { S = 5, T = 6 };
 #define JOBS(...) (struct job[]){__VA_ARGS__}
@@ -96,6 +161,11 @@ int main(void) {
     check("an event that a later one signals", JOBS({'A', S, 1, 0, 1, 0}, {'B', S, 1, 0, 0, 1}), "01", "BA", 500, 0);
     check("the same, with work behind the event", JOBS({'A', 0, 0, 0, 1, 0}, {'C', S, 1, 0}, {'B', S, 0, 0, 0, 1}), "001", "BAC", 500, 0);
     check("a writer that hangs is given up", JOBS({'A', S, 1, 1500}, {'B', S, 0, 0}), "01", "BA", 2500, 1);
+    memory("a surface's memory", 1000, 100, 1);
+    memory("a part of it", 1099, 1, 1);
+    memory("memory in front of it", 900, 100, 0);
+    memory("memory behind it", 1100, 100, 0);
+    overtaken();
     locks = 0;
     check("no surface: nobody waits", JOBS({'A', 0, 0, 60}, {'B', 0, 0, 0}), "01", "BA", 500, 0);
     if (locks) failed = 1, puts("FAIL no surface: took the lock");

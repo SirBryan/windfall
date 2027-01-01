@@ -1,0 +1,17 @@
+A fast powr whose exponent is no constant: powr(0, 0), powr(1, inf) and a NaN as the exponent of 1 are NaN, as they are from Metal on
+an M1 Max. It was made as a pow: the CPU renderer's says that every power of 0 is 0, and a card's that 0 times anything is 0.
+--- a/air_intrinsics.c
++++ b/air_intrinsics.c
+@@ -972,7 +972,11 @@
+        * constant exponents Apple multiplies out, answer as pow does. */
+       const bool powr = op[strlen(op) - 1] == 'r', constant = nir_def_is_const(a[1]);
+       if (powr && !constant && op[0] == 'f') {
+-         r = nir_fpow(&c->b, a[0], a[1]);
++         /* 2^(y * log2(x)) with a plain product: a pow's own gives 0 for 0 * inf and 0 * NaN, and so 1 for powr(0, 0),
++          * powr(1, inf) and powr(1, NaN). Apple's fast one gives NaN for them, as the precise one does. */
++         c->b.fp_math_ctrl = nir_fp_no_fast_math;
++         nir_def *x = nir_f2fN(&c->b, a[0], 32), *y = nir_f2fN(&c->b, a[1], 32);
++         r = air_f2fN(&c->b, nir_fexp2(&c->b, nir_fmul(&c->b, y, nir_flog2(&c->b, x))), a[0]->bit_size);
+       } else if (powr && !constant) {
+          /* 2^(y * log2(x)) also where that is of zero times infinity, a NaN; a half's in floats, or 10^3 is 1002 */
+          c->b.fp_math_ctrl = nir_fp_preserve_nan | nir_fp_preserve_inf | nir_fp_no_contract | nir_fp_no_transform; /* or a pow again */

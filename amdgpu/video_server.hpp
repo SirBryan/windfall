@@ -15,11 +15,12 @@ struct VideoHost {
     // A piece of RAM that the card reaches, kept for good. None or false: decoded pictures stay in VRAM.
     std::function<bool(uint64_t bytes, windfall::amdgpu::HostMemory &)> memory;
     // Pictures and streams go through shared memory and that RAM, not through VRAM that programs map: where the CPU reaches little of it.
-    // Needs `memory`, coherent unless there is `back`, and `copy`: `bytes` from the start of those pieces to an offset in VRAM.
+    // Needs `memory`, coherent unless there is `back` or `flush`, and `copy`: `bytes` from the start of those pieces to an offset in VRAM.
     bool everything = false;
     std::function<bool(const std::vector<windfall::amdgpu::HostMemory> &from, uint64_t bytes, uint64_t to)> copy;
     // With `everything`, for a block that reaches VRAM only: the way back. The RAM needn't be coherent then.
     std::function<bool(uint64_t from, uint64_t bytes, const std::vector<windfall::amdgpu::HostMemory> &to)> back;
+    bool flush = false; // that RAM isn't coherent
     bool twoPipes = false; // Polaris 10's H.264 encoder
     unsigned idleMs = 5000; // without streams the block runs on for so long
 };

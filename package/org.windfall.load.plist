@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SPDX-License-Identifier: MIT -->
+<!-- For /Library/LaunchDaemons: reads an AMD card's load as root, whenever the icon in the menu bar asks for it -->
+<plist version="1.0"><dict>
+<key>Label</key><string>org.windfall.load</string>
+<key>ProgramArguments</key><array><string>/usr/local/windfall/windfall-amdgpu</string><string>load</string></array>
+<key>inetdCompatibility</key><dict><key>Wait</key><false/></dict>
+<key>Sockets</key><dict><key>Listeners</key><dict>
+<key>SockPathName</key><string>/var/run/windfall-load.sock</string><key>SockPathMode</key><integer>438</integer>
+</dict></dict>
+<key>StandardErrorPath</key><string>/dev/null</string>
+</dict></plist>

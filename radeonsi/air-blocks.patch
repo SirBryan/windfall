@@ -1,0 +1,97 @@
+Regions that cut through a compressed block, views of blocks as texels, blocks in 1D, multisample and buffer textures, and copies
+between blocks and texels of another size are refused.
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -4139,6 +4139,12 @@ texture_of_shape(struct rwa_device *device, const struct rwa_texture_shape *shap
+    }
+    bool read = usage == 0 || (usage & RWA_USAGE_SHADER_READ);
+    bool write = usage == 0 || (usage & (RWA_USAGE_SHADER_WRITE | RWA_USAGE_SHADER_ATOMIC));
++   /* as Metal: no blocks in one row, in a texture buffer or with samples */
++   if (util_format_is_compressed(fmt->pipe) &&
++       (target == PIPE_TEXTURE_1D || target == PIPE_TEXTURE_1D_ARRAY || target == PIPE_BUFFER || multisample)) {
++      say(why, why_size, "a %s of %s", type_name, fmt->name);
++      return NULL;
++   }
+    if (util_format_is_compressed(fmt->pipe)) { /* sampled only, whatever "anything" (0, or every bit) says */
+       usage = RWA_USAGE_SHADER_READ;
+       read = true;
+@@ -4435,6 +4441,12 @@ rwa_texture_view(struct rwa_texture *of, unsigned mtl_format, char *why, size_t
+       say(why, why_size, "a view in %s of a texture whose texels are another size", fmt->name);
+       return NULL;
+    }
++   /* a texel as large as a block, for each of the block's 16, would be read past the texture's memory */
++   if (util_format_get_blockwidth(fmt->pipe) != util_format_get_blockwidth(of->res->format) ||
++       util_format_get_blockheight(fmt->pipe) != util_format_get_blockheight(of->res->format)) {
++      say(why, why_size, "a view in %s of a texture of %s", fmt->name, of->format_name);
++      return NULL;
++   }
+    struct rwa_texture *t = calloc(1, sizeof(*t));
+    if (!t)
+       return NULL;
+@@ -4562,6 +4574,21 @@ rwa_texture_row(const struct rwa_texture *texture)
+    return res->target == PIPE_BUFFER || stencil_beside_depth(texture) ? res->width0 : util_format_get_stride(res->format, res->width0);
+ }
+ 
++/* Whether a region of a compressed texture is whole blocks, but for those that reach the level's edge */
++static bool
++whole_blocks(const struct pipe_resource *res, unsigned level, const unsigned origin[2], const unsigned size[2], char *why,
++             size_t why_size)
++{
++   const unsigned w = util_format_get_blockwidth(res->format), h = util_format_get_blockheight(res->format);
++   const unsigned across = u_minify(res->width0, level), down = u_minify(res->height0, level);
++   if (origin[0] % w == 0 && origin[1] % h == 0 && (size[0] % w == 0 || (uint64_t)origin[0] + size[0] >= across) &&
++       (size[1] % h == 0 || (uint64_t)origin[1] + size[1] >= down))
++      return true;
++   say(why, why_size, "%ux%u texels at (%u, %u) of a level of %ux%u: no whole blocks of %ux%u", size[0], size[1], origin[0],
++       origin[1], across, down, w, h);
++   return false;
++}
++
+ /*
+  * A region of a texture, as Gallium wants it, and everything that will not fit in one
+  * refused.
+@@ -4609,6 +4636,8 @@ texture_box(const struct rwa_texture *texture, unsigned level, unsigned layer,
+                          "%ux%ux%u", s[0], s[1], s[2], o[0], o[1], o[2], w, h, d);
+       return false;
+    }
++   if (util_format_is_compressed(res->format) && !whole_blocks(res, level, o, s, why, why_size))
++      return false;
+ 
+    *box = (struct pipe_box){ .x = o[0], .width = s[0] };
+    if (!rows) {
+@@ -7864,7 +7893,7 @@ copy_fits(const struct rwa_texture *t, unsigned slice, unsigned level, const uns
+           size[2], origin[0], origin[1], origin[2], slice, (unsigned)w, (unsigned)h, (unsigned)d);
+       return false;
+    }
+-   return true;
++   return !util_format_is_compressed(res->format) || whole_blocks(res, level, origin, size, why, why_size);
+ }
+ 
+ /* Metal copies the bytes between a depth or stencil format and a colour format as large, and no blit does: by the processor */
+@@ -7917,11 +7946,25 @@ rwa_texture_copy(struct rwa_texture *src, unsigned src_slice, unsigned src_level
+    dst_level += dst->view_level;
+    if (!size[0] || !size[1])
+       return 0;
++   /* a blit would draw into blocks, which nothing can */
++   if ((util_format_is_compressed(sf) || util_format_is_compressed(df)) &&
++       (util_format_get_blocksize(sf) != util_format_get_blocksize(df) || src->res->nr_samples > 1 || dst->res->nr_samples > 1)) {
++      say(why, why_size, "a copy between textures of %s and %s", src->format_name, dst->format_name);
++      return -1;
++   }
+    /* the size is the source's: between blocks and texels as large as they are, a block is a texel */
+    const unsigned to[3] = {
+       MIN2((uint64_t)util_format_get_nblocksx(sf, size[0]) * util_format_get_blockwidth(df), UINT32_MAX),
+       MIN2((uint64_t)util_format_get_nblocksy(sf, size[1]) * util_format_get_blockheight(df), UINT32_MAX), size[2] };
+-   if (!copy_fits(src, src_slice, src_level, src_origin, size, why, why_size) ||
++   /* the last blocks of a small level count whole, also those of the texture that the copy is from */
++   unsigned from[3] = { size[0], size[1], size[2] };
++   if (util_format_is_compressed(sf) && util_format_is_compressed(df)) {
++      if ((uint64_t)dst_origin[0] + size[0] == u_minify(dst->res->width0, dst_level))
++         from[0] = to[0];
++      if ((uint64_t)dst_origin[1] + size[1] == u_minify(dst->res->height0, dst_level))
++         from[1] = to[1];
++   }
++   if (!copy_fits(src, src_slice, src_level, src_origin, from, why, why_size) ||
+        !copy_fits(dst, dst_slice, dst_level, dst_origin, to, why, why_size))
+       return -1;
+    if (util_format_is_depth_or_stencil(sf) != util_format_is_depth_or_stencil(df)) {

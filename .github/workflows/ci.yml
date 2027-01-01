@@ -90,6 +90,8 @@ jobs:
         run: cc -O2 -Wall -Wextra -Werror -Iinclude metal/test_parts.c -o /tmp/parts && /tmp/parts
       - name: Presents answered before their frame is done
         run: cc -O2 -Wall -Wextra -Werror -Irenderer/metal -Iinclude renderer/test/test_ahead.c -o /tmp/ahead -lpthread && /tmp/ahead
+      - name: What an app's next renderer is told after a crash
+        run: cc -O1 -fsanitize=address,undefined -Wall -Wextra -Werror -Irenderer/metal renderer/test/test_app_journal.c -o /tmp/app-journal && /tmp/app-journal
       - name: Starting an app's renderer
         run: cc -Wall -Wextra -Irenderer/metal/rwa renderer/test/test_app_start.c -o /tmp/app-start && /tmp/app-start
 

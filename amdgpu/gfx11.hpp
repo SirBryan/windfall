@@ -44,6 +44,7 @@ int gfx11_display_watch(const Bus &bus, const char *fwDir, const Gfx10Vbios &vbi
 int gfx11_display_status(const Bus &bus);
 int gfx11_display_edid(const Bus &bus, const Gfx10Vbios &vbios);
 int gfx11_clocks(const Bus &bus, int sclkMHz, int mclkMHz, int profile);
+bool gfx11_load(const Bus &bus, int &percent, int &celsius);
 // Needs a started card. Empty if the block doesn't start.
 std::unique_ptr<VideoBlock> gfx11_video(const Bus &bus, const char *fwDir);
 int gfx11_run_kernel(const Bus &bus, const char *fwDir, const Gfx10Vbios &vbios, const char *path, const char *check);

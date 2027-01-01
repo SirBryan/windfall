@@ -8,12 +8,13 @@ root=$(cd "$here/../.." && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "${t:?}"' EXIT
 mkdir -p "$t/bin" "$t/boot" "$t/dest/var/run" "$t/pkg/WindfallMetal.bundle/Contents/MacOS" "$t/pkg/AddonDesktop.bundle/Contents/MacOS" \
-    "$t/pkg/WindfallSound.driver/Contents/MacOS"
+    "$t/pkg/WindfallSound.driver/Contents/MacOS" "$t/pkg/Windfall.app/Contents/MacOS"
 fail() { echo "FAIL $*" >&2; exit 1; }
 # id: root; the rest: only note that they ran
 printf '#!/bin/sh\n[ "$1" = -u ] && echo 0\n' >"$t/bin/id"
 printf '#!/bin/sh\nexit 0\n' | tee "$t/bin/chown" "$t/bin/visudo" "$t/bin/launchctl" >/dev/null
-printf '#!/bin/sh\necho "sudo $*" >>"%s/calls"\n' "$t" >"$t/bin/sudo"
+# sudo -H -u tester sh .../desk-agent.sh COMMAND: a mirror from before 2027 is there once $t/old-mirror is
+printf '#!/bin/sh\necho "sudo $*" >>"%s/calls"\ncase "$*" in *hand-over) cat "%s/old-mirror" 2>/dev/null ;; esac\n' "$t" "$t" >"$t/bin/sudo"
 printf '#!/bin/sh\nshift 2\nexec sha256sum "$@"\n' >"$t/bin/shasum"
 # curl -fsSL --retry 3 -o FILE URL: a stand-in firmware file
 printf '#!/bin/sh\necho "fetched ${6##*/}" >"$5"\necho fetch >>"%s/fetches"\n' "$t" >"$t/bin/curl"
@@ -31,7 +32,7 @@ EOF
 cp "$t/boot/kernel_2712.img" "$t/host.img"
 cp "$1" "$t/pkg/windfall-image"
 cp "$2" "$t/pkg/windfall-kernel.so"
-cp "$root/package/windfall" "$root/renderer/desktop/windfall-desktop" "$root"/amdgpu/desk-a*.sh "$t/pkg/"
+cp "$root/package/windfall" "$root"/package/org.windfall.*.plist "$root/renderer/desktop/windfall-desktop" "$root"/amdgpu/desk-a*.sh "$t/pkg/"
 for n in a b; do printf '%s  %s\n' "$(echo "fetched $n.bin" | sha256sum | cut -d' ' -f1)" "$n.bin"; done >"$t/pkg/firmware.sha256"
 printf '%s  gsp.bin\n' "$(echo "fetched gsp.bin" | sha256sum | cut -d' ' -f1)" >"$t/pkg/nvidia.sha256"
 echo 2 >"$t/nvidia" # what `ready` says: no such card
@@ -39,6 +40,7 @@ printf '#!/bin/sh\n[ "$1" != ready ] || exit "$(cat "%s/nvidia")"\necho "nvidia 
 printf '#!/bin/sh\n[ "$1" != gfx-ready ] || exit 1\necho "tool $*" >>"%s/calls"\n' "$t" >"$t/pkg/windfall-amdgpu"
 cp "$t/pkg/windfall-amdgpu" "$t/pkg/windfall-metal-test"
 echo encoder >"$t/pkg/WindfallVideo.dylib"
+echo icon >"$t/pkg/Windfall.app/Contents/MacOS/Windfall"
 chmod +x "$t/pkg/windfall-amdgpu" "$t/pkg/windfall-nvidia" "$t/pkg/windfall"
 echo 1.0 >"$t/pkg/VERSION"
 export PATH="$t/bin:$PATH" WINDFALL_DESTDIR="$t/dest" WINDFALL_BOOT="$t/boot" SUDO_USER=tester
@@ -49,9 +51,9 @@ says() { grep -q "$1" <<<"$("$inst/windfall" status)"; }
 cmp -s "$t/boot/kernel_2712.img" "$t/host.img" && fail "the kernel did not change"
 [ -f "$t/dest/Library/GPUBundles/AddonDesktop.bundle/Contents/MacOS/AddonDesktop" ] || fail "no bundle"
 [ -f "$t/dest/Library/Audio/Plug-Ins/HAL/WindfallSound.driver/Contents/MacOS/WindfallSound" ] || fail "no sound plug-in"
-for n in card audio video nvidia; do
-    python3 -c 'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' \
-        "$t/dest/Library/LaunchDaemons/org.windfall.$n.plist" || fail "$n.plist"
+[ -f "$t/dest/Applications/Windfall.app/Contents/MacOS/Windfall" ] || fail "no icon for the menu bar"
+for n in Daemons/org.windfall.{card,audio,video,nvidia,load} Agents/org.windfall.menu; do
+    python3 -c 'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' "$t/dest/Library/Launch$n.plist" || fail "$n.plist"
 done
 says "Windfall 1.0 is installed" || fail status
 # shellcheck disable=SC2016
@@ -181,26 +183,36 @@ echo card >"$inst/card.txt"
 "$inst/windfall" apps Maps >/dev/null || fail "apps again" # for uninstall
 
 "$inst/windfall" mirror on >/dev/null || fail "mirror on"
-grep -q "tester ALL=(root) NOPASSWD: /usr/local/windfall/windfall-amdgpu" "$t/dest/etc/sudoers.d/windfall" || fail sudoers
-grep -q "desk-agent.sh install /usr/local/windfall/windfall-amdgpu" "$t/calls" || fail "mirror on: $(tail -1 "$t/calls")"
+job=$t/dest/Library/LaunchDaemons/org.windfall.mirror.plist
+python3 -c 'import plistlib, sys; plistlib.load(open(sys.argv[1], "rb"))' "$job" || fail "the mirror's job"
+[ ! -e "$inst/mirror/connector" ] || fail "mirror on: a connector"
 "$inst/windfall" mirror on 2 1920x1080@60 >/dev/null || fail "mirror on one connector"
-grep -q "desk-agent.sh install --connector 2 1920x1080@60 /usr" "$t/calls" || fail "mirror on 2: $(tail -1 "$t/calls")"
+[ "$(cat "$inst/mirror/connector")" = "2 1920x1080@60" ] || fail "mirror on 2"
 ! "$inst/windfall" mirror on two >/dev/null 2>&1 || fail "mirror on a connector that is no number"
 "$t/pkg/windfall" install >/dev/null || fail "update with the mirror on"
 [ "$("$inst/pectin-amdgpu" x; tail -1 "$t/calls")" = "tool x" ] || fail "the old name does not run the tool"
-grep -q "sh $inst/desk-agent.sh update" "$t/calls" || fail "the mirror's script was not updated"
-support="$t/home/Library/Application Support/windfall"
+[ "$(cat "$inst/mirror/connector")" = "2 1920x1080@60" ] && [ -f "$job" ] || fail "the update lost the mirror's connector"
+"$inst/windfall" mirror off >/dev/null || fail "mirror off"
+[ ! -e "$job" ] && [ ! -e "$inst/mirror" ] || fail "mirror off left the job"
+"$t/pkg/windfall" install >/dev/null || fail "update with the mirror off"
+[ ! -e "$job" ] || fail "an update turned the mirror on"
+# a login item and its right to run the tool, from before 2027
+mkdir -p "$t/dest/etc/sudoers.d"
+touch "$t/dest/etc/sudoers.d/windfall"
+echo "1 edid" >"$t/old-mirror"
+"$t/pkg/windfall" install >/dev/null || fail "update with the old mirror"
+[ "$(cat "$inst/mirror/connector")" = "1 edid" ] && [ -f "$job" ] || fail "the old mirror was not taken over"
+rm "$t/old-mirror"
 agents="$t/home/Library/LaunchAgents"
 # a login item from before 2026-12, with the old names
 mkdir -p "$t/home/Library/Application Support/pectin" "$agents"
 echo old >"$t/home/Library/Application Support/pectin/desk-auto.sh"
 echo "org.pectin.desk-mirror $t/home/Library/Application Support/pectin/desk-auto.sh /usr/local/windfall/pectin-amdgpu pectin-desk.log" \
     >"$agents/org.pectin.desk-mirror.plist"
-HOME="$t/home" sh "$inst/desk-agent.sh" update || fail "desk-agent update"
-cmp "$support/desk-auto.sh" "$inst/desk-auto.sh" || fail "desk-agent update left the old script"
-[ "$(cat "$agents/org.windfall.desk-mirror.plist")" = "org.windfall.desk-mirror $support/desk-auto.sh /usr/local/windfall/pectin-amdgpu windfall-desk.log" ] ||
-    fail "the login item: $(cat "$agents"/*)"
-[ ! -e "$agents/org.pectin.desk-mirror.plist" ] || fail "the old login item is still there"
+echo 2 >"$t/home/Library/Application Support/pectin/connector"
+[ "$(HOME="$t/home" sh "$inst/desk-agent.sh" hand-over)" = 2 ] || fail "desk-agent hand-over"
+[ -z "$(ls "$agents")" ] || fail "the old login item is still there"
+! HOME="$t/home" sh "$inst/desk-agent.sh" hand-over || fail "desk-agent hand-over without an item"
 
 # the mirror's connector: what desk-auto.sh runs until the mirror ends, with two monitors connected
 mkdir "$t/desk"
@@ -230,6 +242,10 @@ PATH="$t/desk:$PATH" HOME="$t/home" sh "$inst/desk-agent.sh" install /x/windfall
 want="displays --fw firmware|info|modeset --fw firmware --connector 1 --crtc 0 --mode edid|modeset --fw firmware --connector 2 --crtc 1 --mode edid|desktop --fps 60 --scanout"
 got=$(mirrors)
 [ "$got" = "$want" ] || fail "mirror on every connector: $got"
+mkdir -p "$t/settings"
+echo 1 >"$t/settings/connector"
+got=$(WINDFALL_MIRROR="$t/settings" mirrors)
+[[ "$got" == "displays --fw firmware --connector 1|"* ]] || fail "the settings of windfall mirror: $got"
 touch "$t/many"
 got=$(mirrors)
 [ "$got" = "displays --fw firmware" ] || fail "a display for each monitor: $got"

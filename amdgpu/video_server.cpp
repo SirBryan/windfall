@@ -216,7 +216,7 @@ private:
         const std::scoped_lock lock(inputMutex_, ramMutex_, mutex_);
         if (!ready()) return {};
         s.work = f.hevc ? VideoWork::EncodeHevc : VideoWork::EncodeH264;
-        if (block_->generation() > 3) s.encoder = std::make_unique<vcn::Encoder>(f, block_->interface(), block_->generation());
+        if (block_->generation() != 3) s.encoder = std::make_unique<vcn::Encoder>(f, block_->interface(), block_->generation());
         else if (!polaris::usable(f)) return printf("Video: %ux%u is larger than this card encodes\n", f.width, f.height), video::Reply{};
         else if (f.hevc) s.encoder = std::make_unique<polaris::HevcEncoder>(f);
         else s.encoder = std::make_unique<polaris::AvcEncoder>(f, ++handle_, host_.twoPipes);
@@ -338,7 +338,7 @@ private:
     void store(const Pieces &pieces, size_t to, const uint8_t *from, size_t bytes) const {
         parts(pieces, to, bytes, [&](volatile uint8_t *at, size_t n) { 
             memcpy(const_cast<uint8_t *>(at), from, n), from += n;
-            if (host_.back) windfall::amdgpu::discard_cache(at, n);
+            if (host_.back || host_.flush) windfall::amdgpu::discard_cache(at, n);
         });
         std::atomic_thread_fence(std::memory_order_seq_cst); // the block's start of a frame flushes it
     }
@@ -381,7 +381,7 @@ private:
     video::Reply open(Stream &s, const vcn::CodedFormat &f) {
         const std::scoped_lock lock(ramMutex_, mutex_);
         if (!ready()) return {};
-        if (block_->generation() > 3) s.decoder = std::make_unique<vcn::Decoder>(f, ++handle_, block_->generation());
+        if (block_->generation() != 3) s.decoder = std::make_unique<vcn::Decoder>(f, ++handle_, block_->generation());
         else if (!polaris::usable(f)) return printf("Video: %ux%u is larger than this card decodes\n", f.width, f.height), video::Reply{};
         else s.decoder = std::make_unique<polaris::Decoder>(f, ++handle_);
         const vcn::CodedLayout &l = s.decoder->layout();

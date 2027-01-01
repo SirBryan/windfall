@@ -76,8 +76,8 @@ the_card() { # PACKAGE: which renderer draws on it, and is it running?
         pgrep -f 'windfall-nvidia serve' >/dev/null || die "the card isn't running: $1/windfall-mac start"
     else
         needs "$1" windfall-amdgpu
-        "$1/windfall-amdgpu" gfx-ready >/dev/null || die "the card isn't running: $1/windfall-mac start VBIOS"
-        [ -f "$1/gpu.card" ] || die "$1/gpu.card is missing: $1/windfall-mac start VBIOS writes it"
+        "$1/windfall-amdgpu" gfx-ready >/dev/null || die "the card isn't running: $1/windfall-mac start"
+        [ -f "$1/gpu.card" ] || die "$1/gpu.card is missing: $1/windfall-mac start writes it"
     fi
 }
 

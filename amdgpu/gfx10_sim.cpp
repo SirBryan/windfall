@@ -25,8 +25,13 @@
 #include <stdexcept>
 #include <string>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
+
+#include <csignal>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #if GFX10_1
 #include "asic_reg/dcn/dcn_2_0_0_offset.h"
@@ -44,6 +49,15 @@
 #include "amdgpu/nvd.h"
 #include "amdgpu/psp_gfx_if.h"
 #include "smu11.hpp"
+#if GFX10_1
+#define VCN2 1
+#define VCN5 0
+#include "vcn_sim.hpp"
+#include "video_server.hpp"
+#include "../video/client.hpp"
+extern windfall::amdgpu::VideoBlock *sim_killed;
+windfall::amdgpu::VideoBlock *sim_killed; // so that it doesn't count as a leak
+#endif
 #if GFX10_1 // a field of the power table's board part, and one of a workload profile that is not the engine's
 #define BOARD_FIELD MaxVoltageStepGfx
 #define OTHER_FIELD Soc_PD_Data_limit_c
@@ -65,7 +79,7 @@ constexpr uint64_t kFbMc = 0x8000000000, kFbPa = 0x10000000; // apart, so that m
 uint64_t kHost = 0xb4c00000, kHostBytes = 256u << 20; // the Altra's host window; "pi": the Pi 5's whole RAM
 
 // The card's own bases. HDP is not where Linux's header has it, to show that the discovery table is used.
-enum { GC, MMHUB, HDP, NBIO, MP0, MP1, DMU, kIps };
+enum { GC, MMHUB, HDP, NBIO, MP0, MP1, DMU, VCN, kIps };
 struct Block { uint16_t hwid; uint8_t major, minor, rev; std::vector<uint32_t> base; };
 const Block kBlocks[kIps] = {
 #if GFX10_1
@@ -80,6 +94,7 @@ const Block kBlocks[kIps] = {
     {255, 11, 0, GFX10_1 ? 5 : 11, {0x16000, 0xdc0000, 0xe00000, 0xe40000, 0x243fc00}},
     {1, 11, 0, GFX10_1 ? 5 : 11, {0x16000, 0xdc0000, 0xe00000, 0xe40000, 0x243fc00}},
     {271, GFX10_1 ? 2 : 3, 0, GFX10_1 ? 2 : 0, {0x12, 0xc0, 0x34c0, 0x9000, 0x2403c00}},
+    {12, GFX10_1 ? 2 : 3, 0, GFX10_1 ? 2 : 0, {0x7800, 0x7e00, 0x2403000}},
 };
 #define REG(ip, name) (kBlocks[ip].base[mm##name##_BASE_IDX] + mm##name)
 #define EACH(block, name, i) (REG(DMU, block##0_##name) + (i) * (REG(DMU, block##1_##name) - REG(DMU, block##0_##name)))
@@ -127,6 +142,11 @@ struct Card {
         ++problems;
         printf("SIM: %s (0x%llx)\n", what, (unsigned long long)v);
     }
+#if GFX10_1
+#define CARD_PART
+#include "navi_video_sim.inc"
+#undef CARD_PART
+#endif
     // Dword at an MC address; only VRAM exists.
     uint32_t *at(uint64_t mc) {
         if (mc < kFbMc || mc - kFbMc + 4 > kMem || mc & 3) {
@@ -214,6 +234,13 @@ struct Card {
         case GFX_CMD_ID_LOAD_IP_FW: {
             const auto &l = cmd->cmd.cmd_load_ip_fw;
             const uint32_t *image = at(uint64_t(l.fw_phy_addr_hi) << 32 | l.fw_phy_addr_lo);
+#if GFX10_1
+            if (l.fw_type == GFX_FW_TYPE_VCN0_RAM) {
+                video.load(image, l.fw_size);
+                break;
+            }
+            if (l.fw_type == GFX_FW_TYPE_VCN) video.firmware = true;
+#endif
             if (l.fw_type == GFX_FW_TYPE_SMU) smu = true;
             else if (!tmr) bad("firmware loaded before the trusted memory exists", l.fw_type);
             if (image[0] >> 16 != 0x1a6e) bad("not an image", image[0]);
@@ -316,6 +343,9 @@ struct Card {
     bool staleAck = false;
     std::map<uint32_t, unsigned> flushes; // ACK registers of TLB flushes under way, and how often each was read
     uint32_t rd(uint32_t r) {
+#if GFX10_1
+        video.check(r);
+#endif
 #if GFX10_1 // before GFX10.3 the last flush's ACK stays until the request has been read back
         constexpr uint32_t eng = 17 * (mmGCVM_INVALIDATE_ENG1_REQ - mmGCVM_INVALIDATE_ENG0_REQ);
         if (r == REG(GC, GCVM_INVALIDATE_ENG0_REQ) + eng) staleAck = false;
@@ -471,7 +501,11 @@ struct Card {
             return;
         }
 #endif
+        [[maybe_unused]] const uint32_t before = reg[r];
         reg[r] = v;
+#if GFX10_1
+        video.write(r, before, v);
+#endif
         display_engine(r, v);
         const uint32_t gcEng = mmGCVM_INVALIDATE_ENG1_REQ - mmGCVM_INVALIDATE_ENG0_REQ;
         const uint32_t mmEng = mmMMVM_INVALIDATE_ENG1_REQ - mmMMVM_INVALIDATE_ENG0_REQ;
@@ -522,6 +556,9 @@ struct Card {
             const auto *t = reinterpret_cast<const PPTable_t *>(at(driver));
             if (arg != TABLE_PPTABLE || features) bad("a table the SMU does not expect", arg);
             if (t->FreqTableGfx[1] != 2854 || t->BOARD_FIELD != 0x5c) bad("the power table's SKU or board part is wrong", t->BOARD_FIELD);
+#if GFX10_1
+            if (t->MinVoltageGfx != 750 * 4) bad("the lowest engine voltage is wrong", t->MinVoltageGfx);
+#endif
             if (fault == REFUSE_POWER) return PPSMC_Result_Failed;
             powerTable = true;
             break;
@@ -534,6 +571,8 @@ struct Card {
         case PPSMC_MSG_SetAllowedFeaturesMaskLow: half(allowed, false); break;
 #if GFX10_1
         case PPSMC_MSG_OverridePcieParameters: break;
+        case PPSMC_MSG_PowerUpVcn: video.power(true, arg); break;
+        case PPSMC_MSG_PowerDownVcn: video.power(false, arg); break;
         case PPSMC_MSG_EnableSmuFeaturesLow: features |= allowed & arg; break;
         case PPSMC_MSG_EnableSmuFeaturesHigh: features |= allowed & uint64_t(arg) << 32; break;
 #endif
@@ -701,6 +740,11 @@ void make_firmware(const std::string &dir) {
     for (uint32_t dword : {29u, 33u, 37u}) r.w[dword + 1] = r.image(33, 512), r.w[dword] = 512; // restore lists
     if (GFX10_1) memset(&r.w[39], 0xff, 22 * 4); // a v2_1 header ends here; what a later one has is not to be read
     r.save(dir, "rlc", 2, GFX10_1 ? 1 : 4);
+#if GFX10_1
+    File v;
+    v.w[6] = v.image(GFX_FW_TYPE_VCN, VcnSim::kFirmware), v.w[5] = VcnSim::kFirmware, v.w[4] = VcnSim::kVersion;
+    v.save(dir, "vcn", 1, 0);
+#endif
 }
 
 uint32_t card_rd(void *c, uint32_t r) { return static_cast<Card *>(c)->rd(r); }
@@ -712,6 +756,12 @@ namespace windfall::amdgpu {
 int gfx_client_run_kernel(const Bus &, const char *, const char *) { return 1; } // gfx8.cpp's; nothing here compiles kernels
 }
 
+#if GFX10_1
+#undef NAVI
+#define NAVI(name) navi14::gfx10_##name
+#include "navi_video_sim.inc"
+#undef NAVI
+#endif
 constexpr uint32_t kHd = GFX10_1 ? 3 : 2; // up to 165 MHz Navi 22 sends DVI, as its UEFI does
 
 // The description for radeonsi names what the registers above say is fused off.
@@ -1022,6 +1072,10 @@ int main(int argc, char **argv) {
     const uint16_t clocks[2] = {500, 2854}, watts = 186;
     memcpy(&sku[kSku + offsetof(PPTable_t, FreqTableGfx)], clocks, sizeof clocks);
     memcpy(&sku[kSku + offsetof(PPTable_t, SocketPowerLimitAc)], &watts, sizeof watts);
+#if GFX10_1
+    const uint16_t lowest = 700 * 4;
+    memcpy(&sku[kSku + offsetof(PPTable_t, MinVoltageGfx)], &lowest, sizeof lowest);
+#endif
     board[0] = kBoard & 0xff, board[1] = kBoard >> 8;
     board[4 + offsetof(PPTable_t, BOARD_FIELD) - offsetof(PPTable_t, I2cControllers)] = 0x5c;
 #if GFX10_1
@@ -1071,6 +1125,11 @@ int main(int argc, char **argv) {
                 bus.cookie = &fresh, bus.vram = reinterpret_cast<volatile uint8_t *>(fresh.vram.data());
                 if (navi14::gfx10_init(bus, argv[1], vbios, {}, h) || h.gfx != WF_HANDOFF_GFX10_1) c.bad("the kernel gets the wrong card", h.gfx);
                 c.problems += fresh.problems;
+                if (kind == 0) {
+                    bus.cookie = &c, bus.vram = reinterpret_cast<volatile uint8_t *>(c.vram.data());
+                    if (!check_video(c, bus, argv[1])) c.bad("the video encoder fails", 0);
+                    if (!check_video_server(c, bus, argv[1])) c.bad("the video service fails", 0);
+                }
             }
             if (f == REFUSE_FETCH && (!c.features || c.features >> FEATURE_DPM_DCEFCLK_BIT & 1))
                 c.bad("a refused display clock takes the wrong features with it", c.features);

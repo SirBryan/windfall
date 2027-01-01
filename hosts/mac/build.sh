@@ -16,7 +16,7 @@ SDK="$(xcrun --sdk driverkit --show-sdk-path)" || { echo "No DriverKit SDK: inst
 BUILD="$(($(date +%s) / 86400 - 20000)).$(date -u +%-H.%-M)"
 VERSION="${WINDFALL_VERSION:-0.1}" # a release has its own (mac-dext.yml)
 rm -rf "$APP" "$OBJ"
-mkdir -p "$OBJ" "$DEXT" "$APP/Contents/MacOS"
+mkdir -p "$OBJ" "$DEXT"
 
 FLAGS=(-isysroot "$SDK" -std=gnu++20 -fno-exceptions -fno-rtti
        -isystem "$SDK/System/DriverKit/usr/include/c++/v1" # Xcode 27 doesn't find it by itself
@@ -33,6 +33,8 @@ if [ -n "${WINDFALL_STAND_IN:-}" ]; then
     SOURCES=("$OBJ"/*.iig.cpp "$HERE"/dext/WindfallMetalEntry.cpp "$HERE"/dext/WindfallUserClient.cpp "$HERE"/stand_in/driver.cpp)
     plutil -replace IOKitPersonalities.Windfall.IOPCIMatch -string 0x10591af4 "$OBJ/Info.plist"
     sed -i '' 's/0x00001002/0x00001af4/' "$OBJ/driver.entitlements"
+    # Only Windfall.app may open this one, as in a release if Apple doesn't allow every program to
+    [ -z "${WINDFALL_HELPER_ONLY:-}" ] || plutil -remove 'com\.apple\.developer\.driverkit\.allow-any-userclient-access' "$OBJ/driver.entitlements"
     ! grep -q SetPowerState "$HERE/dext/WindfallDriver.iig" || FLAGS+=(-DWF_POWER_STATE)
 fi
 OBJECTS=()
@@ -44,10 +46,8 @@ done
 xcrun --sdk driverkit clang++ "${TARGET[@]}" "${FLAGS[@]}" "${OBJECTS[@]}" -framework DriverKit -framework PCIDriverKit -o "$DEXT/$ID"
 sed "s/@BUILD@/$BUILD/; s/@VERSION@/$VERSION/" "$OBJ/Info.plist" >"$DEXT/Info.plist"
 
-xcrun --sdk macosx clang -arch arm64 -mmacosx-version-min=26.0 -fobjc-arc -O2 -Wall -Wextra -Wno-unused-parameter \
-    "$HERE/app/main.m" -framework Foundation -framework SystemExtensions -o "$APP/Contents/MacOS/Windfall"
-sed "s/@BUILD@/$BUILD/; s/@VERSION@/$VERSION/" "$HERE/app/Info.plist" >"$APP/Contents/Info.plist"
-plutil -lint "$DEXT/Info.plist" "$APP/Contents/Info.plist"
+"$HERE/app/build.sh" "$APP" "$VERSION" "$BUILD"
+plutil -lint "$DEXT/Info.plist"
 codesign --force --sign - --timestamp=none --entitlements "$OBJ/driver.entitlements" "$DEXT"
 codesign --force --sign - --timestamp=none --entitlements "$HERE/app/app.entitlements" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"

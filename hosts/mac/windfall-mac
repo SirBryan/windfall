@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 # Windfall on a stock Apple silicon Mac, with the card in a Thunderbolt or USB4 dock. Beside it: Windfall.app,
 # windfall-amdgpu, windfall-nvidia, windfall-keeper, WindfallMetal.bundle, windfall-metal-devices.dylib and windfall-metal-test (hosts/mac/package.sh).
-#   ./windfall-mac install         the driver extension; needs SIP off (csrutil disable, in Recovery), or sign.sh first
-#   ./windfall-mac start VBIOS     starts the card: once each time it is plugged in or the Mac restarts. No VBIOS for an RX 460 or 580.
+#   ./windfall-mac install         the driver extension; needs SIP off (csrutil disable, in Recovery), or sign.sh first. Also an icon in
+#                                  the menu bar that connects and disconnects the card. Keep this folder: the icon uses it
+#   ./windfall-mac start [VBIOS]   starts the card: once each time it is plugged in or the Mac restarts. VBIOS: a file, if it can't be read from the card
 #                                  A program stays in the background: it stops the card before the Mac sleeps or restarts, and keeps
 #                                  the Mac from sleeping by itself. --sleep yes: only while programs use the card
 #   ./windfall-mac start           an Nvidia card. --clocks max: its fastest state;
@@ -31,6 +32,7 @@ KEEPER_LOG=/tmp/windfall-keeper.log
 VIDEO_LOG=/tmp/windfall-video.log
 VIDEO_SOCKET=/tmp/org.windfall.video.sock
 GUARD=org.windfall.mac.keeper
+HELPER=org.windfall.mac.connect # include/windfall_connect.h has the name, too
 die() { echo "$*" >&2; exit 1; }
 sip_off() { csrutil status | grep -q 'status: disabled'; }
 signed() { [ -f "$HERE/Windfall.app/Contents/Library/SystemExtensions/org.windfall.mac.driver.dext/embedded.provisionprofile" ]; } # sign.sh
@@ -76,7 +78,7 @@ fetch_firmware() { # FROM TO LIST: from linux-firmware; only what is missing
 # After an update macOS keeps the old driver running for as long as it has the card, and lists the new one as active all the same
 old_driver() { systemextensionsctl list 2>/dev/null | grep 'org\.windfall\.mac\.driver.*terminating for upgrade' >/dev/null; }
 REPLUG="macOS still runs the driver from before the update, until it lets go of the card.
-Stop the card if it runs ('$0 stop'), then unplug the dock's USB4 cable for a few seconds, switch its power off and on, or restart the Mac."
+Restart the Mac. Or stop the card if it runs ('$0 stop'), then unplug the dock's USB4 cable for a few seconds or switch its power off and on."
 
 get_firmware() {
     if ! nvidia_card; then fetch_firmware amdgpu firmware firmware.sha256; return; fi
@@ -210,7 +212,38 @@ END
     return $r
 }
 
+# Where only Windfall.app may open the driver, it does so for the other programs. launchd starts it when one asks. Gone after a restart
+helper_job() {
+    local plist domain
+    [ -d "$APP" ] || return 0
+    if [ "${WINDFALL_CONNECT:-}" != helper ]; then
+        ! codesign -d --entitlements - --xml "$APP/Contents/Library/SystemExtensions/org.windfall.mac.driver.dext" 2>/dev/null |
+            grep com.apple.developer.driverkit.allow-any-userclient-access >/dev/null || return 0
+    fi
+    domain=user/$(id -u)
+    ! launchctl print "$domain/$HELPER" >/dev/null 2>&1 || return 0
+    plist=$(mktemp -d)/$HELPER.plist
+    cat >"$plist" <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$HELPER</string>
+<key>LimitLoadToSessionType</key><string>Background</string>
+<key>ProcessType</key><string>Interactive</string>
+<key>MachServices</key><dict><key>$HELPER</key><true/></dict>
+<key>StandardErrorPath</key><string>/tmp/windfall-helper.log</string>
+<key>ProgramArguments</key><array><string>$APP/Contents/MacOS/Windfall</string><string>helper</string></array>
+</dict></plist>
+END
+    launchctl bootstrap "$domain" "$plist" || echo "macOS didn't take Windfall's helper, so programs can't reach the card" >&2
+    rm -rf "$(dirname "$plist")"
+}
+menu_end() { pkill -f "^$APP/Contents/MacOS/Windfall\$" || true; } # the icon in the menu bar; the card goes on
+helper_end() { launchctl bootout "user/$(id -u)/$HELPER" 2>/dev/null || true; }
+
+case "${1:-}" in start|stop|card-start|card-stop|desktop|test|run|draw|video|status|helper) helper_job ;; esac
 case "${1:-}" in
+helper) ;; # only that
 install)
     [ "$(uname -m)" = arm64 ] || die "Windfall needs an Apple silicon Mac"
     [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || die "Windfall's Metal device needs macOS 26 or later"
@@ -221,12 +254,16 @@ Shut down, hold the power button until the startup options appear, open Options 
         echo "TinyGPU is installed: only one driver can have the card, so uninstall TinyGPU's extension first" >&2
     (fetch_firmware amdgpu firmware firmware.sha256) || echo "\`start\` will try again. The driver doesn't need it yet" >&2
     xattr -dr com.apple.quarantine "$HERE" 2>/dev/null || true # a browser's download mark: ad hoc signatures fail it
+    helper_end
+    menu_end
     rm -rf "$APP"
     cp -R "$HERE/Windfall.app" "$APP"
     "$APP/Contents/MacOS/Windfall" install
     [ ! -d "$PLUGIN" ] || diff -rq "$HERE/WindfallMetal.bundle" "$PLUGIN" >/dev/null || echo "Now run '$0 list on' again: other programs still have the last version"
     for _ in 1 2 3; do old_driver || break; sleep 1; done
     ! old_driver || echo "$REPLUG"
+    defaults write org.windfall.mac Tools "$HERE" # the icon runs this script
+    open -g "$APP" || echo "Open $APP on the Mac's desktop for the icon in the menu bar"
     ;;
 start)
     args=()
@@ -278,7 +315,7 @@ card-start) # windfall-keeper runs these two: at the start and after a sleep, an
 card-stop) card_stop ;;
 guard) guard "$2" ;;
 desktop)
-    nvidia_card || die "For an AMD card: WINDFALL_ROM=VBIOS ./windfall-amdgpu modeset, then desktop (README.md)"
+    nvidia_card || die "For an AMD card: ./windfall-amdgpu modeset, then desktop (README.md)"
     exec "$HERE/windfall-nvidia" desktop "${@:2}"
     ;;
 test)
@@ -299,8 +336,8 @@ draw)
         [ -x "$renderer" ] || die "this package was built without the renderer for Nvidia cards"
         nvidia_tool >/dev/null || die "The card isn't running: $0 start"
     else
-        [ -f "$HERE/gpu.card" ] || die "gpu.card is missing: run '$0 start VBIOS' again after the dock was off, or
-'WINDFALL_ROM=VBIOS $HERE/windfall-amdgpu describe --card $HERE/gpu.card --fw $HERE/firmware'"
+        [ -f "$HERE/gpu.card" ] || die "gpu.card is missing: run '$0 start' again after the dock was off, or
+'$HERE/windfall-amdgpu describe --card $HERE/gpu.card --fw $HERE/firmware'"
     fi
     if ! pgrep -qf "$renderer --apps"; then # one renderer for each program, on the card
         mkdir -p "$HERE/shader-cache"
@@ -317,7 +354,7 @@ video)
         nvidia_tool >/dev/null || die "The card isn't running: $0 start"
         [ -S "$VIDEO_SOCKET" ] || { grep 'no video' "$NVIDIA_LOG" >&2 || true; die "The card's video encoder and decoder aren't there"; }
     elif ! video_service >/dev/null; then # one for all programs, until the card is stopped
-        "$HERE/windfall-amdgpu" gfx-ready || die "The card isn't running: $0 start VBIOS"
+        "$HERE/windfall-amdgpu" gfx-ready || die "The card isn't running: $0 start"
         rm -f "$VIDEO_SOCKET"
         WINDFALL_VIDEO_SOCKET="$VIDEO_SOCKET" nohup "$HERE/windfall-amdgpu" --fw "$HERE/firmware" video >"$VIDEO_LOG" 2>&1 </dev/null &
         for _ in $(seq 50); do [ ! -S "$VIDEO_SOCKET" ] || break; sleep 0.1; done
@@ -397,9 +434,14 @@ status)
 uninstall)
     [ -d "$APP" ] || die "$APP is not there"
     [ ! -d "$PLUGIN" ] || sudo rm -rf "$PLUGIN" || echo "$PLUGIN stays: macOS protects it while System Integrity Protection is on" >&2
+    helper_end
+    menu_end
     "$APP/Contents/MacOS/Windfall" uninstall
     rm -rf "$APP"
+    defaults delete org.windfall.mac 2>/dev/null || true
+    roms="$HOME/Library/Application Support/Windfall"
+    [ ! -d "$roms" ] || echo "Your copies of the cards' VBIOS files stay in $roms"
     ! sip_off || echo "Now turn System Integrity Protection back on: 'csrutil enable' in Recovery's Terminal, then restart."
     ;;
-*) sed -n '3,22s/^# \{0,1\}//p' "$0"; exit 2 ;;
+*) sed -n '3,23s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

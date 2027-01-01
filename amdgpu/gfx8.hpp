@@ -57,6 +57,7 @@ struct Handoff {
 void gfx_status(const Bus &bus);
 void print_thermal(const Bus &bus);
 int gpu_temperature(const Bus &bus); // degrees C, -1 if no valid reading
+bool gfx8_load(const Bus &bus, int &percent, int &celsius); // of a card that runs; -1: no reading
 bool dpm_running(const Bus &bus);    // the SMC runs power management (gfx-init set it up)
 bool dpm_memory_levels(const Bus &bus, uint32_t mask); // which memory clock levels DPM may pick, bit per level
 int set_fan_percent(const Bus &bus, uint32_t pct);

@@ -3,6 +3,7 @@
 // small command processor reads. Usage: hosts/mac/test.sh
 #include "accel.hpp"
 #include "dext/large_window.hpp"
+#include "navi_rom.hpp"
 #include "polaris_rom.hpp"
 #include <cstdio>
 #include <cstring>
@@ -281,6 +282,48 @@ void card_rom() {
     check(windfall::polaris_rom(rd, wr).empty(), "not with a wrong checksum");
     image[0] = 0;
     check(windfall::polaris_rom(rd, wr).empty() && bus == 0x12 && cntl == 0x40, "nor without a ROM");
+}
+// A Navi card's, behind the registers that its discovery table leads to
+void navi_card_rom(uint32_t version, uint32_t nbio, uint32_t index, uint32_t start) {
+    constexpr uint64_t kVram = 64 * kMiB, kTable = kVram - (64 << 10);
+    std::vector<uint8_t> t(10 << 10), image(1024);
+    const auto p16 = [&](size_t at, uint32_t v) { t[at] = uint8_t(v), t[at + 1] = uint8_t(v >> 8); };
+    const auto p32 = [&](size_t at, uint32_t v) { p16(at, v & 0xffff), p16(at + 2, v >> 16); };
+    const auto block = [&](size_t at, uint32_t hwid, uint32_t v, std::vector<uint32_t> bases) {
+        p16(at, hwid), t[at + 3] = uint8_t(bases.size()), t[at + 4] = uint8_t(v >> 16), t[at + 5] = uint8_t(v >> 8), t[at + 6] = uint8_t(v);
+        for (size_t i = 0; i < bases.size(); ++i) p32(at + 8 + 4 * i, bases[i]);
+        return at + 8 + 4 * bases.size();
+    };
+    p32(0, 0x28211407), p16(12, 64), p32(64, 0x53445049), p16(64 + 4, 3), p16(64 + 12, 1), p16(64 + 16, 256), p16(256 + 2, 3);
+    block(block(block(260, 11, 0x0b0003, {0x1260, 0xa000}), 108, nbio, {0, 0x14, 0xd20, 0x10400, 0x241b000, 0x4040000}), 4, version, {0x16800, 0x16a00});
+    p16(10, 400);
+    uint32_t sum = 0;
+    for (size_t i = 10; i < 400; ++i) sum += t[i];
+    p16(8, sum & 0xffff);
+    const auto vram = [&](uint64_t at) { return at < kTable ? 0 : uint32_t(t[at - kTable] | t[at - kTable + 1] << 8 | t[at - kTable + 2] << 16) | uint32_t(t[at - kTable + 3]) << 24; };
+    const windfall::NaviRom found = windfall::find_navi_rom(vram, kVram);
+    check(found.index == index && found.data == index + 1 && found.start == start, "a Navi card's ROM registers");
+    t[300] ^= 1;
+    check(!windfall::find_navi_rom(vram, kVram).index, "not from a broken table");
+    for (size_t i = 0; i < image.size(); ++i) image[i] = uint8_t(i * 7);
+    image[0] = 0x55, image[1] = 0xaa, image[2] = 2, image[1023] = 0;
+    uint8_t bytes = 0;
+    for (const uint8_t b : image) bytes = uint8_t(bytes + b);
+    image[1023] = uint8_t(-bytes);
+    uint32_t at = 7;
+    bool wrong = false;
+    const uint32_t piece = start ? 2u << 17 : 0;
+    const auto rd = [&](uint32_t reg) -> uint32_t {
+        if (start && reg == start) return 0x102; // only the low seven bits count
+        if (reg != index + 1) { wrong = true; return 0; }
+        const uint32_t i = at - piece;
+        at += 4;
+        return i + 4 > image.size() ? 0xffffffffu : image[i] | uint32_t(image[i + 1]) << 8 | uint32_t(image[i + 2]) << 16 | uint32_t(image[i + 3]) << 24;
+    };
+    const auto wr = [&](uint32_t reg, uint32_t v) { if (reg == index) at = v; else wrong = true; };
+    check(windfall::navi_rom(rd, wr, found) == image && !wrong, "a Navi card's VBIOS from its ROM");
+    image[500] ^= 1;
+    check(windfall::navi_rom(rd, wr, found).empty(), "not with a wrong checksum");
 }
 // An Nvidia card: channels whose entries lead to commands in VRAM, and a doorbell
 struct NvidiaCard {
@@ -571,6 +614,9 @@ int main() {
     resets();
     windows();
     card_rom();
+    navi_card_rom(0x0b0008, 0x030301, 0x168e4, 0);         // RX 6000
+    navi_card_rom(0x0b000b, 0x030301, 0x168e5, 0);         // those of them with the registers one further
+    navi_card_rom(0x0d0006, 0x040300, 0x168e4, 0x404cc23); // RX 7000
     channels();
     copy_channels();
     printf("%d of %d checks passed\n", checks - failures, checks);

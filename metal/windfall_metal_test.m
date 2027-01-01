@@ -1529,6 +1529,31 @@ static void private_array_checks(id<MTLDevice> dev, id<MTLCommandQueue> q) {
         "    b[i] = s; }\n";
     printf("Private arrays:\n");
     NSError *err = nil;
+    /* First a small array alone, while there is scratch memory for the most waves: that hung a Radeon Pro W5500 */
+    id<MTLLibrary> first = [dev newLibraryWithSource:[src stringByAppendingString:@"kernel void few(device uint *b [[buffer(0)]], uint i [[thread_position_in_grid]]) { b[i] = walk<160>(i); }\n"]
+                                             options:nil error:&err];
+    id<MTLComputePipelineState> few = first ? [dev newComputePipelineStateWithFunction:[first newFunctionWithName:@"few"] error:&err] : nil;
+    for (uint32_t group = 64; few && group >= 32; group /= 2) {
+        enum { kThreads = 64000, kFew = 160 };
+        id<MTLBuffer> b = [dev newBufferWithLength:kThreads * 4ul options:MTLResourceStorageModeShared];
+        const BOOL ran = run_compute(q, ^(id<MTLComputeCommandEncoder> e) {
+            [e setComputePipelineState:few];
+            [e setBuffer:b offset:0 atIndex:0];
+            [e dispatchThreadgroups:MTLSizeMake(4000 / group, 1, 1) threadsPerThreadgroup:MTLSizeMake(group, 1, 1)];
+            [e dispatchThreadgroups:MTLSizeMake(kThreads / group, 1, 1) threadsPerThreadgroup:MTLSizeMake(group, 1, 1)];
+        });
+        const uint32_t *v = b.contents;
+        uint32_t wrong = 0, a[kFew];
+        for (uint32_t i = 0; i < kThreads; i += 97) {
+            for (uint32_t j = 0; j < kFew; ++j) a[j] = i * 31u + j;
+            for (uint32_t r = 0; r < 200; ++r) { const uint32_t at = (i + r * 7u) % kFew; a[at] += a[(at + 13u) % kFew] ^ r; }
+            uint32_t s = 0;
+            for (uint32_t j = 0; j < kFew; ++j) s = s * 33u + a[j];
+            wrong += v[i] != s;
+        }
+        check(ran && !wrong, [NSString stringWithFormat:@"private array of %u words in threadgroups of %u (%u wrong)", kFew, group, wrong]);
+    }
+    if (!few) check(NO, [NSString stringWithFormat:@"a small private array: %s", err.description.UTF8String]);
     /* 300 numbers kept beside an array of 5 KiB: more than the registers hold, so that some are spilled behind it */
     NSMutableString *all = [NSMutableString stringWithString:src];
     [all appendString:@"kernel void spills(device uint *b [[buffer(0)]], uint i [[thread_position_in_grid]]) {\n    uint a[1280];\n"

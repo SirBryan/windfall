@@ -1,0 +1,66 @@
+An array<sampler, N> among a function's arguments or at program scope has a sampler for each element. Only the first was bound, and
+the function's own samplers took the places of the others.
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -1813,6 +1813,7 @@
+    if (!index)
+       return nir_build_deref_var(b, si_binding_var(b->shader, mode, type, binding, prefix));
+    const unsigned last = mode == nir_var_image ? BITSET_LAST_BIT(b->shader->info.images_used)
++                         : glsl_type_is_bare_sampler(type) ? RWA_MAX_SAMPLERS /* textures_used does not say how many */
+                                                : BITSET_LAST_BIT(b->shader->info.textures_used);
+    const unsigned count = last > binding + 1 ? last - binding : 1;
+    nir_variable *v = si_binding_var(b->shader, mode, glsl_array_type(type, count, 0), binding, prefix);
+@@ -1899,6 +1900,9 @@
+           * uploads only the slots below the last texture used */
+          if (tex->sampler_index < BITSET_SIZE(b->shader->info.textures_used))
+             BITSET_SET(b->shader->info.textures_used, tex->sampler_index);
++         /* an index that varies reaches any sampler from there on (a pair's index is not used at all) */
++         for (unsigned k = tex->sampler_index + 1; si && !paired && k < RWA_MAX_SAMPLERS; k++)
++            BITSET_SET(b->shader->info.textures_used, k);
+       }
+       return true;
+    }
+--- a/air_to_nir.c
++++ b/air_to_nir.c
+@@ -5218,6 +5218,21 @@
+    return ok;
+ }
+ 
++/* a sampler, or an array<sampler, N>: a resource for each element, as only what has one is bound */
++static bool
++add_samplers(struct air_ctx *c, uint64_t index, unsigned param, const struct air_md *node)
++{
++   const int li = md_key(node, "air.location_index");
++   uint64_t span = 1;
++   if (li >= 0)
++      md_int_or_eval(c, node, li + 2, &span);
++   if (span < 1 || span > 32 || index + span > 32)
++      return air_error(c, "interface: %u samplers from index %u on", (unsigned)span, (unsigned)index);
++   for (unsigned k = 0; k < span; k++)
++      add_resource(c, AIR_RESOURCE_SAMPLER, index + k, 0, true, false, param, node);
++   return true;
++}
++
+ static bool
+ translate_input(struct air_ctx *c, const struct air_md *node, unsigned *next_varying)
+ {
+@@ -5379,7 +5394,8 @@
+       uint64_t index = 0;
+       md_location(c, node, &index);
+       struct air_ptr p = { .class = AIR_PTR_SAMPLER, .binding = index };
+-      add_resource(c, AIR_RESOURCE_SAMPLER, index, 0, true, false, param, node);
++      if (!add_samplers(c, index, param, node))
++         return false;
+       c->params[param] = air_val_ptr(c, p);
+       return true;
+    }
+@@ -9821,7 +9837,8 @@
+             pl->class = AIR_PTR_TEXTURE;
+             pl->is_image = write;
+          } else if (md_key(gb, "air.sampler") >= 0) {
+-            add_resource(c, AIR_RESOURCE_SAMPLER, index, 0, true, false, ~0u, gb);
++            if (!add_samplers(c, index, ~0u, gb))
++               return;
+             pl->class = AIR_PTR_SAMPLER;
+          } else if (md_key(gb, "air.buffer") >= 0 && g->value_type->kind == AIR_TYPE_POINTER) {
+             const bool device = g->value_type->addrspace == 1;

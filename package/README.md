@@ -21,9 +21,21 @@ Navi cards (the RX 6700 XT, the PRO W7700 and the RX 9070 XT) have a PCIe switch
 enlarges the card's VRAM window to 1 GiB and publishes the card; `windfall start` then posts it and loads its firmware.
 Such a card drives one display: an HDMI port, or a DisplayPort monitor or passive HDMI adapter.
 
+## The icon in the menu bar
+
+`/Applications/Windfall.app` is [the same app as on an Apple silicon Mac](../hosts/mac/README.md#the-icon-in-the-menu-bar), built to only show the card (`WINDFALL_KERNEL`): here the kernel has the driver and
+starts the card at boot, so there is nothing to connect. The menu has Windfall's version, the card, its load and its temperature, read every two seconds while the menu is open.
+
+- `/Library/LaunchAgents/org.windfall.menu.plist` opens it at login. To keep it closed, turn Windfall off in System Settings > General > Login Items & Extensions.
+  Quit closes it until the next login, and the card runs on.
+- Only root may read an AMD card's registers, so launchd's `org.windfall.load` runs `windfall-amdgpu load` whenever the app connects to `/var/run/windfall-load.sock`. Nothing runs in between.
+  An Nvidia card's job passes its readings on by itself (`windfall-nvidia load`).
+- Another host whose kernel has the driver, such as the Ampere Altra, can use the same parts: build the app with `hosts/mac/app/build.sh APP VERSION BUILD -DWINDFALL_KERNEL` and sign it with
+  `codesign -s -`, install [org.windfall.menu.plist](org.windfall.menu.plist) and [org.windfall.load.plist](org.windfall.load.plist), and have `windfall-amdgpu` and `windfall-nvidia` in `/usr/local/windfall` (links will do).
+
 ## Nvidia cards
 
-An RTX A2000 12GB (2026-12-28), an RTX A4000, an RTX 3080 Ti (2026-12-29) and an RTX 3060 (2026-12-30) give the Pi Metal compute. Other cards with a GA102 to GA107 chip, such as
+An RTX A2000 12GB (2026-12-28), an RTX A4000 and an RTX 3080 Ti (2026-12-29) and an RTX 3060 (2026-12-30) give the Pi Metal compute. Other cards with a GA102 to GA107 chip, such as
 the RTX 30 series, should too, but haven't been tried on a Pi. The Pi's own GPU keeps drawing the desktop, on the Pi's own HDMI port.
 `sudo windfall nvidia start --monitor any` shows the desktop on the card's own ports too (2026-12-28, an HDMI monitor on the A2000's
 Mini DisplayPort, 1920x1080), with sound. The card can also draw [apps that you name](#apps-drawn-by-the-card) and the desktop
@@ -48,8 +60,10 @@ Mini DisplayPort, 1920x1080), with sound. The card can also draw [apps that you 
 
 ## The mirror
 
-`mirror on` lets your account run `windfall-amdgpu` as root without a password, because the login item that copies the
-picture can't ask for one. It needs a host that shares its display through the slot (the four `scanout` functions).
+`mirror on` adds a job that runs as root from the start of macOS, so the card's monitors also show the login window. Its log
+is `/var/log/windfall.log`. Until January 2027 it was a login item, for which your account could run `windfall-amdgpu` as root
+without a password: an update changes the item into the job but leaves that right, and `mirror off` takes it back. The
+mirror needs a host that shares its display through the slot (the four `scanout` functions).
 
 Keep the mirror on when the card draws the desktop. The mirror also sends the card's picture to the Pi's screen, and
 without it the CPU copies every frame: window drags on an RX 460 run at 52-60 fps with the mirror and about 18 fps
@@ -62,7 +76,7 @@ connector 2 and its mode, also after restarts, and `sudo windfall mirror on` goe
 
 ## Video encoding and decoding
 
-The RX 580, the PRO W7700, the RX 9070 XT, the RTX 3060, the RTX A2000, the RTX A4000 and the RTX 3080 Ti encode and decode H.264 and HEVC (4:2:0, up to 4096 and 8192 pixels wide; 8 bits, and HEVC with 10 bits to
+The RX 580, the Radeon Pro W5500, the PRO W7700, the RX 9070 XT, the RTX 3060, the RTX A2000, the RTX A4000 and the RTX 3080 Ti encode and decode H.264 and HEVC (4:2:0, up to 4096 and 8192 pixels wide; 8 bits, and HEVC with 10 bits to
 decode). The RX 580 encodes up to 4096x2304 and decodes up to 4096x4096. `windfall video` runs a program in which macOS's VideoToolbox finds the card, here Homebrew's ffmpeg:
 
 ```sh
@@ -118,7 +132,7 @@ none.
 ## The desktop drawn by the card
 
 It is drawn by radeonsi (tested on the RX 460, RX 580, RX 6700 XT and PRO W7700). A Polaris card needs `card.rec`, a
-[recording](../README.md#card-recording) of the same card model; a Navi card needs none. An Nvidia card needs none either: Mesa's Zink and
+[recording](../amdgpu/README.md#card-recording) of the same card model; a Navi card needs none. An Nvidia card needs none either: Mesa's Zink and
 NVK draw there, and `windfall nvidia stop` refuses while the desktop is on. The desktop is then only on the card's own monitor (`windfall nvidia start --monitor any`): the Pi's
 screen keeps its last picture. Without a monitor on the card at the start, the Pi's GPU goes on drawing. `pipelines.bin` is optional:
 it lists the shaders to build at boot, as an earlier run logged them, and without it the first session stutters. Before the restart, let `/var/log/windfall-desktop.log` reach "warmed" (no

@@ -31,17 +31,27 @@ read_profile() { # NAME FILE BUNDLE_ID NEEDED_ENTITLEMENT...
     udid=$(system_profiler SPHardwareDataType | sed -n 's/.*Provisioning UDID: //p')
     grep -qF "${udid:-?}" "$TMP/devices" || echo "Note: this Mac ($udid) isn't in $file. The driver loads only on the Macs that are" >&2
 }
-read_profile driver "$2" org.windfall.mac.driver com.apple.developer.driverkit "$PCI" com.apple.developer.driverkit.allow-any-userclient-access
+ANY=com.apple.developer.driverkit.allow-any-userclient-access
+ACCESS=com.apple.developer.driverkit.userclient-access
+read_profile driver "$2" org.windfall.mac.driver com.apple.developer.driverkit "$PCI"
 read_profile app "$3" org.windfall.mac com.apple.developer.system-extension.install
+any=$(get driver "Entitlements:$ANY") || any=false
+access=$(get app "Entitlements:$ACCESS") || access=
+# Either every program may open the driver, or the app may, which then does it for them (app/helper.c)
+[ "$any" = true ] || [[ "$access" = *org.windfall.mac.driver* ]] ||
+    die "$2 lacks $ANY, and $3 lacks $ACCESS for org.windfall.mac.driver: one of them is needed"
 
 # The cards have to be written exactly as in the profile: "any" in one for development, the vendors in one that Apple approved
 ENTITLEMENTS=$TMP/entitlements.plist
 plutil -create xml1 "$ENTITLEMENTS"
 /usr/libexec/PlistBuddy -x -c "Print :Entitlements:$PCI" "$TMP/driver.plist" >"$TMP/pci.plist"
 /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $(get driver Entitlements:com.apple.application-identifier)" \
-    -c "Add :com.apple.developer.driverkit bool true" -c "Add :com.apple.developer.driverkit.allow-any-userclient-access bool true" \
+    -c "Add :com.apple.developer.driverkit bool true" \
     -c "Add :$PCI array" -c "Merge $TMP/pci.plist :$PCI" "$ENTITLEMENTS" >/dev/null
-echo '{"com.apple.developer.system-extension.install":true}' | plutil -convert xml1 -o "$TMP/app-entitlements.plist" -
+[ "$any" != true ] || /usr/libexec/PlistBuddy -c "Add :$ANY bool true" "$ENTITLEMENTS"
+opens=
+[[ "$access" != *org.windfall.mac.driver* ]] || opens=",\"$ACCESS\":[\"org.windfall.mac.driver\"]"
+echo "{\"com.apple.developer.system-extension.install\":true$opens}" | plutil -convert xml1 -o "$TMP/app-entitlements.plist" -
 
 case "$IDENTITY" in "Developer ID"*) STAMP=--timestamp ;; *) STAMP=--timestamp=none ;; esac
 # macOS replaces an installed driver only with one of another version (build.sh)

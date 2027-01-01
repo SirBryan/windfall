@@ -16,6 +16,7 @@
 
 #include "client.hpp"
 #include "windfall_abi.h"
+#include "windfall_connect.h"
 
 extern "C" {
 typedef const struct OpaqueCMBaseObject *CMBaseObjectRef;

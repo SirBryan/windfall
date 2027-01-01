@@ -78,6 +78,7 @@ exports:
       - _strncmp
       - _strlen
       - _getenv
+      - _setenv
       - _getprogname
       - _mach_task_self_
       - _vm_read_overwrite
@@ -433,6 +434,7 @@ int strcmp(const char *a, const char *b);
 size_t strlen(const char *s);
 """)
     (INC / "stdio.h").write_text("#pragma once\n")
+    (INC / "stdlib.h").write_text("#pragma once\n")  # the sources declare what they use
     for name, body in TBDS.items():
         (TBD / name).write_text(body)
 

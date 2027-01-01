@@ -22,6 +22,7 @@
 #ifndef GFX10_1
 #define GFX10_1 0
 #endif
+#include "card_lock.hpp"
 #include "dp_link.hpp"
 #include "gfx10.hpp"
 #include "card.hpp" // displays/
@@ -48,6 +49,8 @@
 #include "asic_reg/gc/gc_10_1_0_offset.h"
 #include "asic_reg/gc/gc_10_1_0_sh_mask.h"
 #include "asic_reg/gc/gc_10_1_0_default.h"
+#include "asic_reg/vcn/vcn_2_0_0_offset.h"
+#include "asic_reg/vcn/vcn_2_0_0_sh_mask.h"
 #else
 #include "asic_reg/dcn/dcn_3_0_0_offset.h"
 #include "asic_reg/gc/gc_10_3_0_offset.h"
@@ -141,7 +144,13 @@ constexpr uint32_t kMtypeUc = 3;                 // navi10_enum.h MTYPE_UC
 // ---------------------------------------------------------------------------
 // Register bases: per IP block and segment, replaced by the card's own discovery table
 // ---------------------------------------------------------------------------
-enum Ip { GC, MMHUB, HDP, NBIO, MP0, MP1, DMU, kIps };
+enum Ip {
+    GC, MMHUB, HDP, NBIO, MP0, MP1, DMU,
+#if GFX10_1
+    VCN,
+#endif
+    kIps
+};
 struct IpInfo {
     const char *name;
     uint16_t hwid; // soc15_hw_ip.h
@@ -161,6 +170,9 @@ IpInfo g_ip[kIps] = {
     {"MP0", 255, {0x16000, 0xdc0000, 0xe00000, 0xe40000, 0x243fc00}, 0, 0, 0},
     {"MP1", 1, {0x16000, 0xdc0000, 0xe00000, 0xe40000, 0x243fc00}, 0, 0, 0},
     {"DMU", 271, {0x12, 0xc0, 0x34c0, 0x9000, 0x2403c00}, 0, 0, 0}, // the display engine (DCN)
+#if GFX10_1
+    {"VCN", 12, {0x7800, 0x7e00, 0x2403000}, 0, 0, 0},
+#endif
 };
 
 #define REG(ip, name) (g_ip[ip].base[mm##name##_BASE_IDX] + mm##name)
@@ -830,14 +842,14 @@ constexpr uint64_t f(unsigned bit) { return 1ull << bit; }
 // Linux's set without what this start can't support yet:
 // - data fabric or display sleep: nothing here gives the display engine watermarks for them.
 // - GFXOFF and deep sleep: the kernel driver writes the ring's registers without waking the engine first.
-// - PCIe link levels, video and BACO: unused.
+// - PCIe link levels, BACO and Navi 22's video: unused.
 #if GFX10_1
 constexpr uint64_t kSmuFeatures =
     f(FEATURE_DPM_PREFETCHER_BIT) | f(FEATURE_DPM_GFXCLK_BIT) | f(FEATURE_DPM_UCLK_BIT) | f(FEATURE_MEM_VDDCI_SCALING_BIT) |
     f(FEATURE_MEM_MVDD_SCALING_BIT) | f(FEATURE_DPM_SOCCLK_BIT) | f(FEATURE_DPM_MP0CLK_BIT) | f(FEATURE_DPM_DCEFCLK_BIT) |
     f(FEATURE_PPT_BIT) | f(FEATURE_TDC_BIT) | f(FEATURE_GFX_EDC_BIT) | f(FEATURE_APCC_PLUS_BIT) | f(FEATURE_VR0HOT_BIT) | f(FEATURE_FW_CTF_BIT) |
     f(FEATURE_FAN_CONTROL_BIT) | f(FEATURE_THERMAL_BIT) | f(FEATURE_GFX_SS_BIT) | f(FEATURE_APCC_DFLL_BIT) |
-    f(FEATURE_TEMP_DEPENDENT_VMIN_BIT);
+    f(FEATURE_TEMP_DEPENDENT_VMIN_BIT) | f(FEATURE_VCN_PG_BIT);
 #else
 constexpr uint64_t kSmuFeatures =
     f(FEATURE_DPM_PREFETCHER_BIT) | f(FEATURE_DPM_GFXCLK_BIT) | f(FEATURE_DPM_GFX_GPO_BIT) | f(FEATURE_DPM_UCLK_BIT) |
@@ -1012,6 +1024,11 @@ bool start_power(const Gpu &g, const Gfx10Vbios &vbios, const Gfx10Power &power)
             printf("%02x%s", reinterpret_cast<const uint8_t *>(&t)[i], i % 64 == 63 || i + 1 == sizeof t ? "\n" : "");
     }
     if (power.pll) t.GfxclkSource = 0;
+    constexpr uint16_t kLowestMv = 750; // with its own 700 mV one W5500's SMU stops as it takes over the clocks (README, Navi 14)
+    if (t.MinVoltageGfx < kLowestMv * 4) {
+        printf("  lowest engine voltage: %u mV instead of %u\n", kLowestMv, t.MinVoltageGfx / 4);
+        t.MinVoltageGfx = kLowestMv * 4;
+    }
     for (const auto &[at, value] : power.patches) {
         if (at + 2 > sizeof t || at % 2) {
             printf("--pp-patch: no word at %u\n", at);
@@ -1679,6 +1696,9 @@ int gfx10_power(const Bus &bus, const Gfx10Vbios &vbios, const Gfx10Power &power
     return start_power(g, vbios, power) && smu_features(g, on) && on && print_metrics(g) ? 0 : 1;
 }
 
+#if GFX10_1
+#include "vcn2_video.inc"
+#endif
 void print_profiles(const Gpu &g) {
     const char *const names[] = {"default", "3d", "power saving", "video", "VR", "compute", "custom", "W3D"};
     for (unsigned i = 0; i < WORKLOAD_PPLIB_COUNT; ++i) {
@@ -1697,6 +1717,17 @@ void print_profiles(const Gpu &g) {
                c.Mem_PD_Data_limit_a, c.Mem_PD_Data_limit_b, c.Mem_PD_Data_limit_c, c.Mem_PD_Data_error_coeff,
                c.Mem_PD_Data_error_rate_coeff, c.Mem_UpThreshold_Limit);
     }
+}
+
+bool gfx10_load(const Bus &bus, int &percent, int &celsius) {
+    const CardLock lock;
+    Gpu g(bus);
+    uint64_t on = 0;
+    Metrics m;
+    if (!open_gpu(g, false) || !g.rd(REG(MP0, MP0_SMN_C2PMSG_81)) || !smu_features(g, on) || !(on & f(FEATURE_DPM_GFXCLK_BIT)) || !read_metrics(g, m))
+        return false;
+    percent = m.AverageGfxActivity, celsius = m.TemperatureEdge;
+    return true;
 }
 
 int gfx10_clocks(const Bus &bus, int sclkMHz, int mclkMHz, int profile) {
@@ -1732,6 +1763,11 @@ int gfx10_clocks(const Bus &bus, int sclkMHz, int mclkMHz, int profile) {
     return print_metrics(g) ? 0 : 1;
 }
 #if GFX10_1
+std::unique_ptr<VideoBlock> gfx10_video(const Bus &bus, const char *fwDir) {
+    auto v = std::make_unique<Vcn>(bus);
+    if (!v->start(fwDir)) v.reset();
+    return v;
+}
 bool gfx10_runs(const Bus &bus) { return Gpu(bus).rd(REG(MP0, MP0_SMN_C2PMSG_81)) != 0; }
 #endif
 

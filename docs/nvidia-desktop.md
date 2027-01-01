@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: MIT -->
-# The macOS desktop on an Nvidia card: design
+# The macOS desktop on an Nvidia card
 
-The design comes from reading Mesa 26.3.3 and Windfall's own code on 2026-12-27; what a card has to confirm is marked **open**.
+How Windfall draws the desktop and apps' windows on an Nvidia card, what the runs on cards found, and what is open. The design comes from reading Mesa 26.3.3 and Windfall's own code on 2026-12-27.
 
-State: on an RTX 3060 in Linux, the renderer draws through Zink, NVK and Windfall's own bring-up without nouveau (2026-12-27): 30 of the 34 kinds of command in `renderer/test/test_nvidia.sh` are right, and the card stops cleanly afterwards. In macOS on the Altra it replays a recording of the desktop beside WindowServer correctly, at about 10 ms a frame (3fc97af, third boot): all 531 shaders build, no draw is refused, and both screens match the CPU renderer's. 25 of 28 textures match; the other three are levels of one small blur texture, with no visible effect. WindowServer itself ran on it for about 20 minutes in the fifth boot (27fc241), with no crash, no refused draw and steady memory (310 MB): Notification Center, Control Center, Spotlight, Finder and System Settings match the CPU renderer's pictures. The first live run had ended with a shader compiler crash, fixed since. macos-on-ampere's startup job (`harness/astra-nvidia`) starts it from boot: 3 of 3 boots on 2026-12-27 came up on the card. App windows are still drawn by the CPU. Metal compute stays right there (136 of 136 checks). The RTX PRO 6000 Blackwell came up as WindowServer's renderer on its first start (2026-12-29), at 3840x2160 and 60 Hz: 57 to 58 frames a second while a window is dragged, no draw refused, and System Settings, Safari, Maps and Chess draw on it.
+**State:** it works from boot on the RTX 3060, RTX A2000, RTX A4000 and RTX PRO 6000 Blackwell in the Ampere Altra, and on [the Raspberry Pi 5](../package/README.md#nvidia-cards). On a stock Mac it is [a trial](../hosts/mac-desktop/README.md). On the RTX PRO 6000 at 3840x2160 and 60 Hz, a dragged window moves at 57 to 58 frames a second.
+
+`renderer/test/test_nvidia.sh` checks the renderer's kinds of commands in Linux:
 
 | Kinds of command | Right | Wrong |
 |---|---|---|
@@ -20,7 +22,7 @@ State: on an RTX 3060 in Linux, the renderer draws through Zink, NVK and Windfal
 - `commands`, indirect command buffers that a kernel writes, had wrong buffers: Zink forgot the first buffer's number in shaders with 64-bit accesses whose first buffers are unused. That is fixed in `radeonsi/mesa-zink.patch`. It is right on the RTX PRO 6000 Blackwell since.
 - Mesa's older driver, nvc0, stopped the card's channel in the first check, a copy into a texture, so Zink stays the plan.
 
-What the runs in macOS found:
+## What the runs in macOS found
 
 - Shaders that return halves, as nearly all of Core Animation's do, drew the bits of the half: black. Vulkan takes 16-bit values out of a fragment shader only with `storageInputOutput16`, which NVK and lavapipe lack. The renderer now widens them (`radeonsi/air-nvidia.patch`), with a check of its own (`halves`). The second boot confirmed it.
 - Zink refused A8Unorm textures that shaders write or draw into, though NVK has the format (`radeonsi/mesa-zink.patch`).
@@ -98,26 +100,3 @@ On the Ampere Altra, with the RTX A4000. Other cards need `WINDFALL_AHEAD=1` in 
 4. **Errors arrive one frame later.** The counts of a frame that was answered early go into the next answer. A frame that fails late is never shown, and the next one waits for its own result.
 
 To compare on a running desktop: `touch /private/var/run/windfall-nvidia.wait` makes WindowServer wait for each frame again, within a second, and deleting it ends that. The pictures of point 1 stay on either way.
-
-
-Each step has its own check, and the riskiest parts that need no macOS come first.
-
-| Step | Checked by |
-|---|---|
-| 1. The renderer on Zink and on nvc0, on the machine's Linux with nouveau | `renderer/test/test_nvidia.sh`, then a recording replayed and compared with radeonsi's textures (`cmptex.py`) |
-| 2. Several channels in `windfall-nvidia` | the simulator, then `compute` on two channels at once, in Linux. After that the renderer on NVK over our own bring-up, still in Linux: `nvidia/test-linux.sh serve` |
-| 3. `nvkmd/windfall` | a triangle and a texture through NVK, first against the self-test's stand-in for the kernel in Linux, then in macOS |
-| 4. The kernel gives each client a channel | `windfall-metal-test` beside step 3's test |
-| 5. The renderer for macOS | a recording replayed beside WindowServer, then the desktop itself |
-
-Step 1 needs neither the kernel module nor our own bring-up, and it answers the largest question: whether the renderer's shaders and state survive Zink. If they don't, nvc0's result from the same step says whether it can take over.
-
-## On the card
-
-What to run next on the RTX 3060, in this order. Each step needs the one before it, once or twice is enough, and a failure ends the session with its logs kept.
-
-1. Linux with nouveau: `renderer/test/test_nvidia.sh WORKDIR zink /dev/dri/renderD128`. Done, 29 of 34 right.
-2. Linux without nouveau, as root: `nvidia/test-linux.sh compute OUTDIR FWDIR`. Three channels, two of them at once. Done.
-3. The same way: `nvidia/test-linux.sh serve OUTDIR FWDIR renderer/test/test_nvidia.sh WORKDIR windfall` (after one run without a card, which builds everything and needs no root). Then `nvidia/test-linux.sh restore OUTDIR`. Done, 30 of 34 right. `commands` should be right the next time.
-4. macOS: a payload whose kernel has `PUSH`, `windfall-nvidia serve`, and the renderer from `WINDFALL_NVIDIA=1 renderer/build.sh zig` with a recording (`rec_replay`), beside WindowServer. Done, with the results above.
-5. The desktop itself. Done, by swapping the renderer under a running WindowServer. Next: a desktop that starts on the card, and the merged code on the card.

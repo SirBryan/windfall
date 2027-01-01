@@ -3,7 +3,8 @@
 # An app's renderer that keeps copies of the app's memory, as on the graphics card, against one that uses it in place:
 # builds both on llvmpipe for Linux in WORKDIR (Malum's Mesa and patches; a few minutes the first time) and runs
 # test_app_copies with a few seeds, after test_app_streams, which counts the buffers that draws leave behind, and
-# test_app_reflection, and before test_app_rays: rays against a search of every triangle, both ways too.
+# test_app_reflection, and before test_app_rays: rays against a search of every triangle, both ways too. test_app_bounds asks for
+# what lies outside of textures and buffers, each time of a renderer of its own that has the address sanitizer.
 # Needs clang, meson, ninja, bison, flex, mako and LLVM 21 (LLVM_CONFIG).
 # Usage: LLVM_CONFIG=llvm-config-21 renderer/test/test_app_copies.sh WORKDIR [SEED...]
 set -euo pipefail
@@ -14,7 +15,7 @@ mkdir -p "${1:?usage: $0 WORKDIR [SEED...]}"
 cd "$1"
 shift
 mesa=a2ca0acb9f3a830e9fb5d7063d753c3e8b71a8d1 air=14c2b4894156ecd74c9a6cb4854db53e2a293688 # as in altra-gpu/build.sh
-patches=("$wf"/radeonsi/{mesa,air,air-textures,air-index,air-linked-args,air-compare,air-levels,air-depth,air-swizzle,air-copies,air-results,air-aspects,air-provoking,air-clip,air-functions,air-constants,air-raster-order,air-bicubic,air-texture-buffers,air-tiles,air-thread-order,air-tensors,air-streams,air-rays,air-reflection,air-features,air-antialiasing,air-imageblocks,air-tessellation,air-commands,air-mesh,air-layers,air-handles,air-numbers,air-tables,air-corners,air-slots,air-games,air-grids,air-conformance,air-apps,air-set-arrays,air-matrices,air-srgb,air-extent,air-getbytes,air-exact,air-indexes,air-local-buffers,air-edges}.patch)
+patches=("$wf"/radeonsi/{mesa,air,air-textures,air-index,air-linked-args,air-compare,air-levels,air-depth,air-swizzle,air-copies,air-results,air-aspects,air-provoking,air-clip,air-functions,air-constants,air-raster-order,air-bicubic,air-texture-buffers,air-tiles,air-thread-order,air-tensors,air-streams,air-rays,air-reflection,air-features,air-antialiasing,air-imageblocks,air-tessellation,air-commands,air-mesh,air-layers,air-handles,air-numbers,air-tables,air-corners,air-slots,air-games,air-grids,air-conformance,air-apps,air-set-arrays,air-matrices,air-srgb,air-extent,air-getbytes,air-exact,air-indexes,air-local-buffers,air-edges,air-powr,air-sampler-arrays,air-scope-textures,air-bounds,air-attachments,air-sizes,air-rows,air-blocks,air-early}.patch)
 sum="$({ echo "$mesa $air"; cat "$wf/mesa/patches/loop-entries.patch" "${patches[@]}"; } | sha256sum)"
 if [ "$(cat mesa/.sum 2>/dev/null)" != "$sum" ]; then
     rm -rf mesa build
@@ -74,8 +75,15 @@ int main(int c, char **v) {
 }
 C
 # From patches after the one for Nvidia's drivers. On the CPU rwa_dispatch_from would say 0 too, a shader may reach any buffer, and the others do nothing
+compile() { # FILE OBJECT FLAGS
+    eval "clang $defs -DWINDFALL_DIRECT_H='\"$here/app_direct.h\"' -DWINDFALL_FRAMES_H='<stdint.h>' -DTARGET_ALTRA=1 '-Drwa_dispatch_from(kernel, buffer, at)=0' '-Drwa_same_pass(device)=(void)0' '-Drwa_targets_done(device)=(void)0' '-Drwa_threaded(on)=(void)0' '-Drwa_clock_mark(device, i)=(void)0' '-Drwa_clock_read(device, i)=(uint64_t)0' '-Drwa_sent_bytes()=(uint64_t)0' -Drwa_buffer_in_changed=rwa_buffer_in_part '-Drwa_draw_from(render, buffer, at)=0' '-Drwa_compute_reaches(kernel)=1' '-Drwa_render_reaches(render, fragment)=1' '-Drwa_compute_copies_bytes(kernel)=0' '-Drwa_picture_create(device)=NULL' '-Drwa_picture_begin(picture, texture)=-1' '-Drwa_picture_wait(picture, bytes, stride, why, size)=-1' '-Drwa_picture_end(picture)=(void)0' -DGALLIUM_LLVMPIPE -DGALLIUM_SOFTPIPE $inc -g -std=gnu11 -w $3 -c '$1' -o '$2'"
+}
 for f in main.c mesa/src/compiler/air/air_metal.c "$wf/renderer/metal/rwa/malum_appd.c" "$wf/compiler/air_stitch.c" "$here/test_app_streams.c" "$here/test_app_reflection.c"; do
-    eval "clang $defs -DWINDFALL_DIRECT_H='\"$here/app_direct.h\"' -DWINDFALL_FRAMES_H='<stdint.h>' -DTARGET_ALTRA=1 '-Drwa_dispatch_from(kernel, buffer, at)=0' '-Drwa_same_pass(device)=(void)0' '-Drwa_targets_done(device)=(void)0' '-Drwa_threaded(on)=(void)0' '-Drwa_clock_mark(device, i)=(void)0' '-Drwa_clock_read(device, i)=(uint64_t)0' '-Drwa_sent_bytes()=(uint64_t)0' -Drwa_buffer_in_changed=rwa_buffer_in_part '-Drwa_draw_from(render, buffer, at)=0' '-Drwa_compute_reaches(kernel)=1' '-Drwa_render_reaches(render, fragment)=1' '-Drwa_compute_copies_bytes(kernel)=0' '-Drwa_picture_create(device)=NULL' '-Drwa_picture_begin(picture, texture)=-1' '-Drwa_picture_wait(picture, bytes, stride, why, size)=-1' '-Drwa_picture_end(picture)=(void)0' -DGALLIUM_LLVMPIPE -DGALLIUM_SOFTPIPE $inc -O2 -g -std=gnu11 -w -c '$f' -o '$(basename "$f" .c).o'"
+    compile "$f" "$(basename "$f" .c).o" -O2
+done
+# the renderer again, watched: whatever it touches outside of its own memory ends it
+for f in main.c mesa/src/compiler/air/air_metal.c "$wf/renderer/metal/rwa/malum_appd.c" "$wf/compiler/air_stitch.c"; do
+    compile "$f" "watched_$(basename "$f" .c).o" "-O1 -fsanitize=address"
 done
 llvm="$("$LLVM_CONFIG" --libdir)"
 # Mesa uses libdrm where it is installed
@@ -85,10 +93,11 @@ link() {
         $("$LLVM_CONFIG" --libs) -Wl,-rpath,"$llvm" $(pkg-config --libs libdrm 2>/dev/null) -lz -lexpat -ldl -lm -lpthread
 }
 link main.o air_metal.o malum_appd.o air_stitch.o -o gpud
+link -fsanitize=address watched_{main,air_metal,malum_appd,air_stitch}.o -o gpud_watched
 link test_app_streams.o -o test_app_streams
 link test_app_reflection.o air_metal.o -o test_app_reflection
 # the shaders: a module each, from the parts of app_copies.ll
-for n in add corner plain member answers detail texel stencil staged shade tint ordered cubic row tile alias product fetch gaps samples cells patch band encode herd leaf spread handles numbers chosen twice less turns slots far chain kept laps moved high copy calls halves narrow narrower fade fades trade deep punned faces unordered pick place again pairs arrays wide matrices walk exact left fetched marked pixels few many; do
+for n in add corner plain member answers detail texel stencil staged shade tint ordered cubic row tile alias product fetch gaps samples cells patch band encode herd leaf spread handles numbers chosen twice less turns slots far chain kept laps moved high copy calls halves narrow narrower fade fades trade deep punned faces unordered pick place again pairs arrays wide matrices walk exact left fetched marked pixels few many powers choose scoped; do
     { sed '/^;;;/,$d' "$here/app_copies.ll"; sed -n "/^;;; $n\$/,/^;;; /p" "$here/app_copies.ll" | grep -v '^;;;'; } |
         if [ "$n" = answers ]; then sed 's/-i32:32:32//'; else cat; fi | # as LLVM's own tools write the layout
         "$("$LLVM_CONFIG" --bindir)/llvm-as" -o "$n.air"
@@ -100,6 +109,7 @@ for n in vertex fragment kernel; do
     sed -n "/^;;; $n\$/,/^;;; /p" "$here/app_reflection.ll" | grep -v '^;;;' | "$("$LLVM_CONFIG" --bindir)/llvm-as" -o "refl_$n.air"
 done
 clang -Wall -Wextra -O1 -I"$wf/renderer/metal" "$here/test_app_copies.c" -o test_app_copies -lm
+clang -Wall -Wextra -O1 -I"$wf/renderer/metal" "$here/test_app_bounds.c" -o test_app_bounds
 # the ray shaders are one module from Apple's compiler: a copy for each function, in which only that one is an entry point
 for n in closest settings query scene sky ground; do
     awk -v "fn=@$n," 'NR == FNR { if ($0 ~ "= !\\{ptr " fn) node = $1; next }
@@ -127,7 +137,9 @@ else echo "a vertex's place is rounded differently in two functions: FAIL"; rc=1
 bytes="$(build/src/compiler/air/air2nir matrices.air 2>&1 | sed -n 's/^scratch: //p')"
 if [ "${bytes:-0}" -gt 0 ] && [ "$bytes" -le 1536 ]; then echo "a thread's matrices take $bytes bytes: PASS"
 else echo "a thread's matrices take ${bytes:-unknown} bytes: FAIL"; rc=1; fi
-for seed in "$@"; do ./test_app_copies ./gpud . "$seed" 150 > run.log 2>&1 && grep '^seed' run.log || { rc=1; cat run.log; }; done
+ASAN_OPTIONS=allocator_may_return_null=1:detect_leaks=0:abort_on_error=0 ./test_app_bounds ./gpud_watched . > run.log 2>&1 && tail -n 1 run.log || { rc=1; grep -E "FAIL|SUMMARY" run.log; }
+# every other one with helpers that compare ahead (malum_early.h)
+for seed in "$@"; do WINDFALL_APP_EARLY=$((seed % 2 * 3)) ./test_app_copies ./gpud . "$seed" 150 > run.log 2>&1 && grep '^seed' run.log || { rc=1; cat run.log; }; done
 # side by side: each takes about 15 seconds, mostly on one thread
 printf '%s\n' "$@" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -I{} sh -c './test_app_rays ./gpud . {} 4 > rays{}.log 2>&1 || echo FAIL >> rays{}.log'
 for seed in "$@"; do ! grep -q '^FAIL$' "rays$seed.log" && grep '^seed' "rays$seed.log" || { rc=1; cat "rays$seed.log"; }; done

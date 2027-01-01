@@ -1,0 +1,29 @@
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -3611,6 +3611,16 @@ rwa_buffer_in(struct rwa_buffer *buffer, size_t from, size_t to, char *why, size
+    return ok ? 0 : -1;
+ }
+ 
++/* 1 if rwa_buffer_in would find nothing to send between these bytes. For other threads, while the caller keeps the buffer:
++ * the answer holds until somebody writes the caller's memory. Only once rwa_buffer_in has taken some of it in */
++int
++rwa_buffer_same(const struct rwa_buffer *buffer, size_t from, size_t to)
++{
++   from &= ~(size_t)4095;
++   return buffer->copied && buffer->res && from >= buffer->valid && from < to && to <= buffer->size &&
++          !memcmp((const uint8_t *)buffer->map + from, buffer->last + from, to - from);
++}
++
+ /* another number whenever its bytes became others, on either side, and never one that another buffer had; 0 before */
+ uint64_t
+ rwa_buffer_sent(const struct rwa_buffer *buffer)
+--- a/air_metal.h
++++ b/air_metal.h
+@@ -146,6 +146,7 @@ struct rwa_buffer *rwa_buffer_from_memory(struct rwa_device *device, void *memor
+  */
+ struct rwa_buffer *rwa_buffer_copied(struct rwa_device *device, void *memory, size_t size, char *why, size_t why_size);
+ int rwa_buffer_in(struct rwa_buffer *buffer, size_t from, size_t to, char *why, size_t why_size);
++int rwa_buffer_same(const struct rwa_buffer *buffer, size_t from, size_t to);
+ /* right after the caller wrote these bytes itself, in order with the card's work: only they are sent, uncompared */
+ uint64_t rwa_buffer_sent(const struct rwa_buffer *buffer);
+ int rwa_buffer_in_part(struct rwa_buffer *buffer, size_t from, size_t to, char *why, size_t why_size);

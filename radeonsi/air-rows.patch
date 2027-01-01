@@ -1,0 +1,29 @@
+The bytes of a texture's row, with which malum_appd.c looks at the rows of a texture over a buffer.
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -4554,6 +4554,14 @@ rwa_texture_destroy(struct rwa_texture *texture)
+    free(texture);
+ }
+ 
++static bool stencil_beside_depth(const struct rwa_texture *texture);
++size_t
++rwa_texture_row(const struct rwa_texture *texture)
++{
++   const struct pipe_resource *res = texture->res;
++   return res->target == PIPE_BUFFER || stencil_beside_depth(texture) ? res->width0 : util_format_get_stride(res->format, res->width0);
++}
++
+ /*
+  * A region of a texture, as Gallium wants it, and everything that will not fit in one
+  * refused.
+--- a/air_metal.h
++++ b/air_metal.h
+@@ -243,6 +243,8 @@ struct rwa_texture_shape {
+ struct rwa_texture *rwa_texture_create(struct rwa_device *device,
+ 				       const struct rwa_texture_shape *shape,
+ 				       char *why, size_t why_size);
++/* the bytes of one row of its texels, or of its blocks, in memory */
++size_t rwa_texture_row(const struct rwa_texture *texture);
+ void rwa_texture_destroy(struct rwa_texture *texture);
+ 
+ /*

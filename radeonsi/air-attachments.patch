@@ -1,0 +1,120 @@
+Clears, draws, tile functions and the copies between a depth and its stencil look whether their attachments have the level and slice,
+and clears whether the texture can be an attachment.
+--- a/air_metal.c
++++ b/air_metal.c
+@@ -7669,7 +7669,7 @@ unbind_stage(struct rwa_device *device, mesa_shader_stage stage,
+ static unsigned
+ last_layer_of(const struct rwa_texture *t, unsigned level, unsigned first, unsigned layers)
+ {
+-   return layers < 2 ? first : MIN2(first + layers - 1, util_max_layer(t->res, level));
++   return layers < 2 ? first : MIN2((uint64_t)first + layers - 1, util_max_layer(t->res, level));
+ }
+ 
+ /* Metal's clear colour, whose numbers integer formats take as integers, at most as large as they hold */
+@@ -7696,6 +7696,22 @@ clear_value(enum pipe_format format, const float from[4])
+    return to;
+ }
+ 
++/* Whether a pass can have this level, counted from a view's first, and slice of a texture */
++static bool
++attachment_fits(const struct rwa_texture *t, unsigned level, unsigned layer)
++{
++   const uint64_t of = (uint64_t)level + t->view_level;
++   return of <= t->res->last_level && layer < (t->res->target == PIPE_TEXTURE_3D ? u_minify(t->res->depth0, of) : t->layers);
++}
++
++/* Whether a texture or view is of a kind that a pass can clear. The usage doesn't matter: only Metal's validation asks for it */
++static bool
++attachment_can_be(const struct rwa_texture *t, bool depth)
++{
++   const enum pipe_format format = depth ? t->res->format : TEXFMT(t);
++   return t->res->target != PIPE_BUFFER && !util_format_is_compressed(format) && util_format_is_depth_or_stencil(format) == depth;
++}
++
+ /*
+  * A render pass that clears and draws nothing (an encoder ended with no draw in it): its
+  * load actions still have to happen. Each colour attachment in `clear_mask` is cleared to
+@@ -7726,6 +7742,20 @@ rwa_clear_pass_levels(struct rwa_texture *const *color, const unsigned *color_le
+       say(why, why_size, "a pass with nothing to clear");
+       return -1;
+    }
++   /* no driver looks at what it clears */
++   for (unsigned i = 0; i < color_count; i++) {
++      const unsigned level = color_level ? color_level[i] : 0, layer = color_layer ? color_layer[i] : 0;
++      if (color[i] && !(attachment_fits(color[i], level, layer) && attachment_can_be(color[i], false))) {
++         say(why, why_size, "colour attachment %u to clear is level %u slice %u of a %s texture of %u levels and %u slices", i, level,
++             layer, color[i]->format_name, color[i]->res->last_level + 1, color[i]->layers);
++         return -1;
++      }
++   }
++   if (depth && !(attachment_fits(depth, depth_level, depth_layer) && attachment_can_be(depth, true))) {
++      say(why, why_size, "the depth attachment of a clear is level %u slice %u of a %s texture of %u levels and %u slices",
++          depth_level, depth_layer, depth->format_name, depth->res->last_level + 1, depth->layers);
++      return -1;
++   }
+    struct pipe_context *pipe = any->device->pipe;
+    /* the smallest attachment's size, as rwa_render_draw's pass is */
+    unsigned w = ~0u, h = ~0u;
+@@ -8083,6 +8113,11 @@ rwa_texture_copy_aspect(struct rwa_texture *src, unsigned src_level, unsigned sr
+ {
+    struct pipe_context *pipe = src->device->pipe;
+    struct pipe_blit_info blit = { 0 };
++   if (!attachment_fits(src, src_level, src_layer) || !attachment_fits(dst, dst_level, dst_layer)) {
++      say(why, why_size, "a copy between level %u slice %u and level %u slice %u, of which one isn't there", src_level, src_layer,
++          dst_level, dst_layer);
++      return -1;
++   }
+    src_level += src->view_level;
+    dst_level += dst->view_level;
+    const unsigned w = MIN2(u_minify(src->res->width0, src_level), u_minify(dst->res->width0, dst_level));
+@@ -8772,5 +8807,6 @@ rwa_texture_round(struct rwa_texture *t, const struct rwa_rounding *to, const un
+    if (t->res->format != PIPE_FORMAT_R32G32B32A32_FLOAT || t->res->nr_samples > 1 || t->res->target == PIPE_TEXTURE_3D ||
+-       !(t->res->bind & PIPE_BIND_SHADER_IMAGE) || level > t->res->last_level || to->kind >= ARRAY_SIZE(device->round_res)) {
++       !(t->res->bind & PIPE_BIND_SHADER_IMAGE) || level > t->res->last_level ||
++       at[1] > util_max_layer(t->res, level) || to->kind >= ARRAY_SIZE(device->round_res)) {
+       say(why, why_size, "this texture's texels cannot be rounded");
+       return -1;
+    }
+@@ -8787,7 +8823,7 @@ rwa_texture_round(struct rwa_texture *t, const struct rwa_rounding *to, const un
+       .resource = t->res, .format = PIPE_FORMAT_R32G32B32A32_FLOAT,
+       .access = PIPE_IMAGE_ACCESS_READ_WRITE | PIPE_IMAGE_ACCESS_COHERENT,
+       .shader_access = PIPE_IMAGE_ACCESS_READ_WRITE | PIPE_IMAGE_ACCESS_COHERENT,
+-      .u.tex.level = level, .u.tex.first_layer = at[1] + t->view_slice, .u.tex.last_layer = at[1] + t->view_slice,
++      .u.tex.level = level, .u.tex.first_layer = at[1], .u.tex.last_layer = at[1], /* counted as everywhere, not from a view's first */
+    };
+    const struct pipe_constant_buffer constants = { .buffer = *table, .buffer_size = sizeof(*to) };
+    const struct pipe_grid_info grid = {
+@@ -8822,6 +8858,11 @@ rwa_dispatch_tiles(struct rwa_compute *compute, const struct rwa_bindings *bindi
+       if (!t)
+          continue;
+       const unsigned level = bindings->targets[i].level + t->view_level;
++      if (!attachment_fits(t, bindings->targets[i].level, bindings->targets[i].slice)) {
++         say(why, why_size, "%s, a tile function, over level %u slice %u of a texture of %u levels and %u slices", name, level,
++             bindings->targets[i].slice, t->res->last_level + 1, t->layers);
++         return -1;
++      }
+       if (t->res->nr_samples > 1 || t->res->target == PIPE_TEXTURE_3D || t->res->target == PIPE_BUFFER) {
+          say(why, why_size, "%s, a tile function, over a %s: color attachment %u", name,
+              t->res->nr_samples > 1 ? "multisampled texture" : "3D texture", i);
+@@ -13265,10 +13306,10 @@ rwa_render_draw(struct rwa_render *render, const struct rwa_draw *draw,
+       /* (the level's size: a pass into level n of a pyramid is that level's pixels) */
+       unsigned level = draw->color_level ? draw->color_level[i] : 0;
+       unsigned layer = draw->color_layer ? draw->color_layer[i] : 0;
+-      if (level > t->res->last_level || layer > t->res->array_size - 1u + (t->res->depth0 - 1u)) {
++      if (!attachment_fits(t, level, layer)) {
+          say(why, why_size, "colour attachment %u is level %u slice %u of a texture of %u "
+                             "levels and %u slices", i, level, layer, t->res->last_level + 1,
+-             t->res->array_size);
++             t->layers);
+          return -1;
+       }
+       /* Attachments of different sizes are a pass over the smallest (Metal's render area, and
+@@ -13306,7 +13347,7 @@ rwa_render_draw(struct rwa_render *render, const struct rwa_draw *draw,
+                             "could be drawn into", t->format_name);
+          return -1;
+       }
+-      if (draw->depth_level > t->res->last_level || draw->depth_layer >= t->res->array_size) {
++      if (!attachment_fits(t, draw->depth_level, draw->depth_layer)) {
+          say(why, why_size, "the depth attachment is level %u slice %u of a texture of %u levels and %u slices",
+              draw->depth_level, draw->depth_layer, t->res->last_level + 1, t->res->array_size);
+          return -1;

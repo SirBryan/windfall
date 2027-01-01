@@ -907,10 +907,14 @@ bool hold_memory(const Gpu &g, bool on) {
 constexpr uint64_t kPteUc = uint64_t(kMtypeUc) << 54 | kPteLeaf; // MTYPE_GFX12
 #include "navi_video.inc"
 
-bool print_metrics(const Gpu &g) {
+bool read_metrics(const Gpu &g, SmuMetricsExternal_t &e) {
     if (!table_address(g) || !smu_call(g, "read metrics", PPSMC_MSG_TransferTableSmu2Dram, TABLE_SMU_METRICS)) return false;
-    SmuMetricsExternal_t e;
     read_table(g, kSmuTable, e);
+    return true;
+}
+bool print_metrics(const Gpu &g) {
+    SmuMetricsExternal_t e;
+    if (!read_metrics(g, e)) return false;
     const SmuMetrics_t &m = e.SmuMetrics;
     printf("engine %u MHz (average %u), memory %u, fabric %u, SoC %u; load %u%%, memory %u%%\n", m.CurrClock[PPCLK_GFXCLK],
            m.AverageGfxclkFrequencyPreDs, m.CurrClock[PPCLK_UCLK], m.CurrClock[PPCLK_FCLK], m.CurrClock[PPCLK_SOCCLK],
@@ -1670,6 +1674,15 @@ std::unique_ptr<VideoBlock> gfx12_video(const Bus &bus, const char *fwDir) {
     auto v = std::make_unique<Vcn>(bus);
     if (!v->start(fwDir)) v.reset();
     return v;
+}
+
+bool gfx12_load(const Bus &bus, int &percent, int &celsius) {
+    const CardLock lock;
+    Gpu g(bus);
+    SmuMetricsExternal_t e;
+    if (!open_gpu(g, false) || !g.psp_runs() || !read_metrics(g, e)) return false;
+    percent = e.SmuMetrics.AverageGfxActivity, celsius = e.SmuMetrics.AvgTemperature[TEMP_EDGE];
+    return true;
 }
 
 int gfx12_clocks(const Bus &bus, int sclkMHz, int mclkMHz, int profile) {

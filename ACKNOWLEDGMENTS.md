@@ -18,8 +18,9 @@
 - **Mesa merge requests [45929](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/45929) and
   [43624](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/43624)** (MIT): the instructions for Nvidia's ray tracing cores in
   NAK. `mesa/patches/nak-ray-tracing.patch` follows them.
-- **tinygrad** (MIT): its user-space driver showed that this works without a kernel driver, and served as a second source.
+- **tinygrad** (github.com/tinygrad/tinygrad, MIT): its user-space driver showed that this works without a kernel driver, and served as a second source.
   `nvidia/compute.cpp` opens the video decoder's channel the way it does, and `nvidia/nvdec.hpp` has its extra buffer for Blackwell.
+  Its TinyGPU showed how a driver extension for a graphics card is built, signed and installed, for `hosts/mac/`.
 - **open-gpu-doc** (github.com/NVIDIA/open-gpu-doc, MIT, copyright (c) NVIDIA CORPORATION): the video engines' structures and methods,
   in `nvidia/video_abi.hpp`.
 - **Mesa** (MIT): NIR, ACO, addrlib and radeonsi, from the pinned 26.3.3 release with the patches in `mesa/`.
@@ -31,11 +32,8 @@
 - **AMDRadeonRDNA4** (github.com/RX4Darwin/AMDRadeonRDNA4, BSD 3-Clause, copyright (c) 2026 Sunneva N. Mariu): its
   measurements of queues on an RX 9070 XT (`docs/mes-plan.md`, `docs/gpu-parallel-plan.md`) decided the design in
   [docs/gpu-queues.md](docs/gpu-queues.md), and its record of what Linux does on DCN 4.0.1 is what the RX 9070 XT's
-  DisplayPort code was checked against. No code of it is used.
+  DisplayPort code was checked against. It also showed that Metal's ray queries work in software on these cards. No code of it
+  is used: `renderer/metal/rwa/malum_rays.h` and `radeonsi/air-rays.patch` are written from scratch.
 - **Project Malum** (github.com/Cam396/ProjectMalum): the arm64e slice method and the macOS-without-SDK build ideas
   used by `metal/build-zig.sh`.
-- **tinygrad** (github.com/tinygrad/tinygrad, MIT): TinyGPU showed how a driver extension for a graphics card is built,
-  signed and installed, for `hosts/mac/`.
 - **Pectin** (github.com/Cosmo/pectin) and **macos-on-ampere**: the hosts Windfall came from.
-- **AMDRadeonRDNA4** (github.com/RX4Darwin/AMDRadeonRDNA4): showed that Metal's ray queries work in software on these cards.
-  `renderer/metal/rwa/malum_rays.h` and `radeonsi/air-rays.patch` are written from scratch.
