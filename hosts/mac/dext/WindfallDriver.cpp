@@ -47,7 +47,7 @@ void set_command(IOPCIDevice *pci, uint16_t set, uint16_t clear) {
 void log_config(IOPCIDevice *pci, const char *when) {
     uint32_t v[10] = {}; // ID, command and status, ..., address registers
     for (uint32_t i = 0; i < 10; ++i) pci->ConfigurationRead32(i * 4, &v[i]);
-    LOG("%s: card %08x, command %08x, addresses %08x %08x %08x %08x %08x %08x", when, v[0], v[1], v[4], v[5], v[6], v[7], v[8], v[9]);
+    LOG("%{public}s: card %08x, command %08x, addresses %08x %08x %08x %08x %08x %08x", when, v[0], v[1], v[4], v[5], v[6], v[7], v[8], v[9]);
 }
 
 constexpr PciConfig kConfig = {
@@ -89,7 +89,7 @@ Result shrink_window(WindfallDriver_IVars *v) {
     __atomic_store_n(&watching->done, true, __ATOMIC_RELEASE);
     queue->DispatchSync(^{}); // it has ended
     OSSafeReleaseNULL(queue);
-    LOG("function reset (0x%x) with a window of %u MiB: %s after %u writes. macOS looks for the card anew", r, 1u << kSmallWindow,
+    LOG("function reset (0x%x) with a window of %u MiB: %{public}s after %u writes. macOS looks for the card anew", r, 1u << kSmallWindow,
         watch.held ? "set again" : "NOT set again", watch.writes);
     return r ? r : watch.held ? kIOReturnSuccess : kIOReturnTimeout;
 }
@@ -116,7 +116,7 @@ Result reset_card(void *c, uint64_t how) {
         } while ((id == 0xffffffffu || !id || id == 0xffff0001u) && ++tries < 150);
         log_config(pci, "before the reset");
         const kern_return_t r = pci->Reset(kIOPCIDeviceResetTypeHotReset, kIOPCIDeviceResetOptionTerminate);
-        LOG("%s after %u ms; bus reset, and macOS looks for the card anew (0x%x)", tries < 150 ? "it answered" : "still no answer", tries * 100, r);
+        LOG("%{public}s after %u ms; bus reset, and macOS looks for the card anew (0x%x)", tries < 150 ? "it answered" : "still no answer", tries * 100, r);
         return r;
     }
     if (lost(pci)) {
@@ -139,12 +139,12 @@ Result reset_card(void *c, uint64_t how) {
     kern_return_t r = vars(c)->accel.nvidia ? pci->Reset(kIOPCIDeviceResetTypeFunctionReset) : kIOReturnUnsupported;
     const bool function = !r;
     if (r) r = pci->Reset(kIOPCIDeviceResetTypeHotReset);
-    LOG("%s reset of the card (0x%x)", function ? "function" : "bus", r);
+    LOG("%{public}s reset of the card (0x%x)", function ? "function" : "bus", r);
     if (const uint32_t now = w.control ? cfg.read(cfg.ctx, w.control) : 0; !r && w.control && before != 0xffffffffu && now != 0xffffffffu && window_size(now) != window_size(before)) {
         set_command(pci, 0, kIOPCICommandMemorySpace | kIOPCICommandBusMaster);
         const bool small = set_window(cfg, w, window_size(before));
         for (uint32_t i = 0; i < 6; ++i) cfg.write(cfg.ctx, 0x10 + i * 4, bars[i]);
-        LOG("its window is %s", small ? "small again" : "too large now");
+        LOG("its window is %{public}s", small ? "small again" : "too large now");
         if (!small) return kIOReturnNotAttached;
     }
     if (!r && lost(pci)) return kIOReturnNotAttached; // macOS says that a function reset worked even if nothing answered
@@ -279,7 +279,7 @@ kern_return_t WindfallDriver::OpenCard() {
         a.vramBytes >> 20, a.regsBytes >> 10, r);
     if (r && control && window_size(control) > kLargestWindow) {
         ivars->largeWindow = ivars->window.sizes >> kSmallWindow & 1;
-        LOG("macOS gives no address to a window over 1 GiB%s", ivars->largeWindow ? ": `windfall-mac start` makes it smaller" : ", and the card has no smaller one");
+        LOG("macOS gives no address to a window over 1 GiB%{public}s", ivars->largeWindow ? ": `windfall-mac start` makes it smaller" : ", and the card has no smaller one");
     }
     if (r) return r;
     // What windfall-amdgpu or windfall-nvidia needs
@@ -359,7 +359,7 @@ kern_return_t IMPL(WindfallDriver, Stop) {
 kern_return_t IMPL(WindfallDriver, SetPowerState) {
     Accel &a = ivars->accel;
     if (a.io.ctx && !a.closed) {
-        LOG("power state %u%s", powerFlags, a.ready ? ", the card is running" : "");
+        LOG("power state %u%{public}s", powerFlags, a.ready ? ", the card is running" : "");
         log_config(ivars->pci, "PCI");
         if (powerFlags == kIOServicePowerCapabilityOff) {
             quiet(a);
