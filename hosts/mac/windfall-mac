@@ -87,7 +87,7 @@ get_firmware() {
 
 # macOS gives no address to a window into the card's memory over 1 GiB. The driver makes it smaller, and the card comes back. Once for each
 # start: if the large one is back, too, another try would end the same way.
-large_window() { ioreg -rn WindfallLargeWindow | grep . >/dev/null; }
+large_window() { ioreg -rn WindfallLargeWindow | grep WindfallLargeWindow >/dev/null; }
 shrink_window() {
     large_window || return 0
     echo "The card's window into its memory is too large for macOS. Making it smaller..."
