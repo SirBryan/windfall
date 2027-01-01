@@ -144,7 +144,7 @@ main(int argc, char **argv)
          out = argv[++i];
       else if (!strcmp(argv[i], "--gfx") && i + 1 < argc) {
          const char *gfx = argv[++i];
-         const uint32_t known[] = {PACO_GFX8, PACO_GFX10, PACO_GFX10_1, PACO_GFX11, PACO_GFX12, PACO_SM86, PACO_SM120};
+         const uint32_t known[] = {PACO_GFX8, PACO_GFX10, PACO_GFX10_1, PACO_GFX11, PACO_NAVI33, PACO_GFX12, PACO_SM86, PACO_SM120};
          const unsigned count = sizeof(known) / sizeof(known[0]);
          unsigned n = 0;
          while (n < count && strcmp(gfx, paco_gfx_name(known[n])))

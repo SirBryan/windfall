@@ -26,7 +26,8 @@ struct Bus {
     uint64_t fbMc = 0; // MC address of aperture offset 0
     uint64_t area = 0; // aperture offset of the 4 MiB client area
     bool gfx10 = false; // a client on Navi: its packets differ, and kernels must be compiled for it
-    bool gfx11 = false; // with gfx10: a client on Navi 32
+    bool gfx11 = false; // with gfx10: a client on Navi 32 or 33
+    bool navi33 = false; // with gfx11
     bool gfx10_1 = false; // with gfx10: a client on Navi 14
     bool gfx12 = false; // with gfx10: a client on Navi 48
     // gfx_init: when set, power management (Linux SMU7 powerplay, pm/) is

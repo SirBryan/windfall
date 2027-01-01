@@ -1448,13 +1448,14 @@ paco_gpu_info(struct radeon_info *info)
 {
    static const struct {
       uint32_t gfx;
-      const char *name; /* same ISA: the table only lists a Polaris 10, a Navi 10, a Navi 21, a Navi 31 and a Navi 48 */
+      const char *name; /* same ISA: the table only lists a Polaris 10, a Navi 10, a Navi 21, a Navi 31, a Navi 33 and a Navi 48 */
       enum radeon_family family;
    } k_chips[] = {
       {PACO_GFX8, "polaris10", CHIP_POLARIS11},
       {PACO_GFX10, "navi21", CHIP_NAVI22},
       {PACO_GFX10_1, "navi10", CHIP_NAVI14},
       {PACO_GFX11, "navi31", CHIP_NAVI32},
+      {PACO_NAVI33, "navi33", CHIP_NAVI33},
       {PACO_GFX12, "gfx1201", CHIP_GFX1201},
    };
    unsigned chip = 0;

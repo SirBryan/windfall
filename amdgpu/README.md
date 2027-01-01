@@ -27,7 +27,7 @@
 | PRO W7800, W7900 | Navi 31 | 745e, 7449, 7448, 744a | ➖ | ➖ | ➖ |
 | PRO W7700 | Navi 32 | 7470 | ✅ | ✅ | ✅ |
 | RX 7700 XT, 7800 XT | Navi 32 | 747e | ➖ | ➖ | ➖ |
-| RX 7600, 7600 XT, 7600M XT (GPD G1), 7700S, PRO W7600 | Navi 33 | 7480 | ➖ | ➖ | ➖ |
+| RX 7600, 7600 XT, 7600M XT (GPD G1), 7700S, PRO W7600 | Navi 33 | 7480 | Untested | Untested | Untested |
 | PRO W7500 | Navi 33 | 7489 | ➖ | ➖ | ➖ |
 | RX 9070 XT | Navi 48 | 7550 | ✅ | ✅ | ✅ |
 | RX 9070, 9070 GRE | Navi 48 | 7550 | Untested | Untested | Untested |
@@ -37,6 +37,10 @@
 1. <sub>With up to two monitors on the card at 1080p60. Sound is untested ([#404](https://github.com/geerlingguy/windfall/pull/404), built on [#115](https://github.com/geerlingguy/windfall/pull/115) by Alex Ballas).</sub>
 
 What works on each tested card is in the [main README](../README.md#supported-features). To get another card working, see [Add a GPU](../docs/porting.md).
+
+### Do you need Linux?
+
+Not to build Windfall for a Mac or to use a card that works: [an Apple silicon Mac does all of it](../hosts/mac/README.md#install), down to reading the VBIOS. Linux is needed for a recording of the card, which 3D on a Polaris card uses. It also helps a lot when you [add a new card](../docs/porting.md), because its own driver shows what the right register values are.
 
 ## windfall-amdgpu
 
@@ -233,6 +237,12 @@ windfall-amdgpu decode in.nv12.hevc                         # in.nv12.hevc.yuv, 
 - `video_server.cpp` owns every buffer the card writes to, so a program that crashes can't leave it writing into freed VRAM
 - `ci/gfx10_sim.sh` (Navi 14), `ci/gfx11_sim.sh`, `ci/gfx12_sim.sh` and `ci/polaris_video_sim.sh` run all of it against simulated cards and have ffmpeg read the streams; `ci/video_stream.sh` checks the
   reading of headers
+
+### Navi 33 (RX 7600, RX 7600 XT, RX 7600M XT)
+
+**Not run on a real card yet**, only against a simulated one (`ci/gfx11_sim.sh`). The tool takes PCI ID 7480 with the commands of Navi 32. `build.sh` compiles [gfx11.cpp](gfx11.cpp) a second time for it, with its own registers. Kernels for it come from `windfall-aco --gfx 1102`. The [porting guide](../docs/porting.md#example-navi-33-rx-7600-rx-7600m-xt-gpd-g1) lists how it differs from Navi 32, and what only a card can tell.
+
+`--fw` needs these linux-firmware files: `psp_13_0_7_sos`, `smu_13_0_7`, `sdma_6_0_2` and `gc_11_0_2_` `pfp`, `me`, `mec`, `mes_2`, `mes1`, `imu` and `rlc`, `dcn_3_2_1_dmcub` for the display and `vcn_4_0_4` for `video` (each `.bin`). `windfall-amdgpu fw-check --chip navi33 --fw DIR` checks them without a card.
 
 ### Navi 14 (Radeon Pro W5500)
 
