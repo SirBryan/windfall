@@ -9,6 +9,7 @@ struct SoundCard {
     // Whether the link that shows the picture has a monitor, and if that is DisplayPort (an Nvidia card's codec says that itself)
     bool (*connected)(void *cookie, bool &dp);
     void *cookie;
+    bool dock; // the card can go away: no look at the registers while `connected` says no
 };
 // Plays what the Core Audio plug-in writes, until launchd stops it. Runs as root.
 [[noreturn]] void run_sound(const SoundCard &card);

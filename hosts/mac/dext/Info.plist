@@ -76,6 +76,36 @@
 				<string>WindfallUserClient</string>
 			</dict>
 		</dict>
+		<key>WindfallSound</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>org.windfall.mac.driver</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.kpi.iokit</string>
+			<key>IOClass</key>
+			<string>IOUserService</string>
+			<key>IOMatchCategory</key>
+			<string>WindfallSound</string>
+			<key>IOPCIMatch</key>
+			<string>0x000010de&amp;0x0000ffff</string>
+			<key>IOPCIClassMatch</key>
+			<string>0x04030000&amp;0xffff0000</string>
+			<key>IOPCITunnelCompatible</key>
+			<true/>
+			<key>IOProviderClass</key>
+			<string>IOPCIDevice</string>
+			<key>IOUserClass</key>
+			<string>WindfallSound</string>
+			<key>IOUserServerName</key>
+			<string>org.windfall.mac.driver</string>
+			<key>UserClientProperties</key>
+			<dict>
+				<key>IOClass</key>
+				<string>IOUserUserClient</string>
+				<key>IOUserClass</key>
+				<string>WindfallSoundClient</string>
+			</dict>
+		</dict>
 	</dict>
 </dict>
 </plist>

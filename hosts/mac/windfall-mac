@@ -18,6 +18,7 @@
 #                                  `windfall-amdgpu desktop` runs, frames of its size go straight to the card's monitor
 #   ./windfall-mac video PROGRAM   a program, such as ffmpeg or HandBrake, whose VideoToolbox encodes and decodes on an RX 9070 XT, a PRO W7700 or an Nvidia card
 #   ./windfall-mac list on|off     the card in the list of Metal devices of apps while it runs, for computing, however they are started. Not in macOS's own
+#   ./windfall-mac sound on|off    an Nvidia card's monitor as a sound output of the Mac, after start --monitor any
 #   ./windfall-mac old-displays  lists the displays that macOS remembers. --forget: removes the disconnected ones that `desktop` made
 #   ./windfall-mac status
 #   ./windfall-mac uninstall       then turn SIP back on (csrutil enable, in Recovery)
@@ -32,6 +33,11 @@ KEEPER_LOG=/tmp/windfall-keeper.log
 VIDEO_LOG=/tmp/windfall-video.log
 VIDEO_SOCKET=/tmp/org.windfall.video.sock
 GUARD=org.windfall.mac.keeper
+SOUND=org.windfall.audio # amdgpu/sound_shared.h and sound/Info.plist have the name, too
+SOUND_PLUGIN=/Library/Audio/Plug-Ins/HAL/WindfallSound.driver
+SOUND_JOB=/Library/LaunchDaemons/$SOUND.plist
+SOUND_TOOL='/Library/Application Support/Windfall/windfall-amdgpu' # root's own copy, as root runs it
+SOUND_LOG=/var/log/windfall-audio.log
 HELPER=org.windfall.mac.connect # include/windfall_connect.h has the name, too
 die() { echo "$*" >&2; exit 1; }
 sip_off() { csrutil status | grep -q 'status: disabled'; }
@@ -224,6 +230,10 @@ END
     launchctl bootstrap "$domain" "$plist" || echo "macOS didn't take Windfall's helper, so programs can't reach the card" >&2
     rm -rf "$(dirname "$plist")"
 }
+sound_end() {
+    sudo launchctl bootout "system/$SOUND" 2>/dev/null || true
+    sudo rm -rf "$SOUND_PLUGIN" "$SOUND_JOB" "$SOUND_TOOL"
+}
 menu_end() { pkill -f "^$APP/Contents/MacOS/Windfall\$" || true; } # the icon in the menu bar; the card goes on
 helper_end() { launchctl bootout "user/$(id -u)/$HELPER" 2>/dev/null || true; }
 
@@ -246,6 +256,7 @@ Shut down, hold the power button until the startup options appear, open Options 
     cp -R "$HERE/Windfall.app" "$APP"
     "$APP/Contents/MacOS/Windfall" install
     [ ! -d "$PLUGIN" ] || diff -rq "$HERE/WindfallMetal.bundle" "$PLUGIN" >/dev/null || echo "Now run '$0 list on' again: other programs still have the last version"
+    [ ! -f "$SOUND_JOB" ] || cmp -s "$HERE/windfall-amdgpu" "$SOUND_TOOL" || echo "Now run '$0 sound on' again: the sound still comes from the last version"
     for _ in 1 2 3; do old_driver || break; sleep 1; done
     ! old_driver || echo "$REPLUG"
     defaults write org.windfall.mac Tools "$HERE" # the icon runs this script
@@ -383,6 +394,46 @@ list)
     *) die "usage: $0 list on|off" ;;
     esac
     ;;
+sound) # a Core Audio plug-in, and the program behind it, which has the card's HD Audio function
+    case "${2:-}" in
+    on)
+        [ -d "$APP" ] || die "Run '$0 install' first"
+        sip_off || die "Sound is untested with System Integrity Protection on"
+        [ -d "$HERE/WindfallSound.driver" ] || die "this package was built without the sound plug-in"
+        sound_end
+        sudo mkdir -p "$(dirname "$SOUND_PLUGIN")" "$(dirname "$SOUND_TOOL")"
+        sudo cp -R "$HERE/WindfallSound.driver" "$SOUND_PLUGIN"
+        sudo cp "$HERE/windfall-amdgpu" "$SOUND_TOOL"
+        sudo chown -R root:wheel "$SOUND_PLUGIN" "$(dirname "$SOUND_TOOL")"
+        sudo chmod 755 "$(dirname "$SOUND_TOOL")" "$SOUND_TOOL"
+        sudo xattr -dr com.apple.quarantine "$SOUND_PLUGIN" "$SOUND_TOOL" 2>/dev/null || true
+        sudo tee "$SOUND_JOB" >/dev/null <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$SOUND</string>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>ProcessType</key><string>Interactive</string>
+<key>MachServices</key><dict><key>$SOUND</key><true/></dict>
+<key>StandardOutPath</key><string>$SOUND_LOG</string>
+<key>StandardErrorPath</key><string>$SOUND_LOG</string>
+<key>ProgramArguments</key><array><string>$SOUND_TOOL</string><string>audio</string></array>
+</dict></plist>
+END
+        sudo chown root:wheel "$SOUND_JOB"
+        sudo chmod 644 "$SOUND_JOB"
+        sudo launchctl bootstrap system "$SOUND_JOB"
+        sudo killall coreaudiod 2>/dev/null || true # it looks for plug-ins when it starts; launchd starts it again
+        echo "The monitor on the card is a sound output while the card runs with --monitor (log: $SOUND_LOG). Take it out again with '$0 sound off'"
+        ;;
+    off)
+        sound_end
+        sudo killall coreaudiod 2>/dev/null || true
+        ;;
+    *) die "usage: $0 sound on|off" ;;
+    esac
+    ;;
 old-displays) # too many of them, and all displays stall every 5 seconds (old_displays.m)
     tool="$HERE/windfall-old-displays"
     [ "${2:-}" = --forget ] || { [ $# -eq 1 ] || die "usage: $0 old-displays [--forget]"; exec "$tool"; }
@@ -418,6 +469,7 @@ status)
 uninstall)
     [ -d "$APP" ] || die "$APP is not there"
     [ ! -d "$PLUGIN" ] || sudo rm -rf "$PLUGIN" || echo "$PLUGIN stays: macOS protects it while System Integrity Protection is on" >&2
+    [ ! -f "$SOUND_JOB" ] || sound_end
     helper_end
     menu_end
     "$APP/Contents/MacOS/Windfall" uninstall
@@ -427,5 +479,5 @@ uninstall)
     [ ! -d "$roms" ] || echo "Your copies of the cards' VBIOS files stay in $roms"
     ! sip_off || echo "Now turn System Integrity Protection back on: 'csrutil enable' in Recovery's Terminal, then restart."
     ;;
-*) sed -n '3,23s/^# \{0,1\}//p' "$0"; exit 2 ;;
+*) sed -n '3,24s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

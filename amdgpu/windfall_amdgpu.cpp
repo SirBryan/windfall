@@ -34,6 +34,7 @@
 #include "modes.hpp"
 #include "hda.hpp"
 #include "sound_mac.hpp"
+#include "windfall_sound_abi.h"
 #include "gfx8.hpp"
 #include "gfx9.hpp"
 #include "navi_rom.hpp"
@@ -3820,6 +3821,39 @@ int run_vega10(const Device &dev, atom::Context *ctx, const std::string &cmd, co
 int play_sound() {
 #if defined(__APPLE__)
     const auto nvidia_runs = [] { return bool(kernel_caps() & WF_CAP_NVIDIA); };
+#ifdef WINDFALL_MAC // the driver extension has the function of an Nvidia card; no sound from AMD's here yet
+    while (!nvidia_runs()) sleep(2);
+    const io_service_t function = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching(WF_SOUND_FUNCTION));
+    if (!function) return printf("Sound: the driver has no HD Audio function of the card\n"), sleep(10), 1; // launchd tries again
+    static io_connect_t sound = 0;
+    const kern_return_t kr = IOServiceOpen(function, mach_task_self(), 0, &sound);
+    IOObjectRelease(function);
+    if (kr != KERN_SUCCESS) die("could not open the card's HD Audio function (0x%x)", kr);
+    const auto memory = [](uint32_t type, const char *what) {
+        mach_vm_address_t at = 0;
+        mach_vm_size_t size = 0;
+        if (IOConnectMapMemory64(sound, type, mach_task_self(), &at, &size, kIOMapAnywhere) != KERN_SUCCESS) die("could not map %s", what);
+        return reinterpret_cast<volatile uint8_t *>(at);
+    };
+    static_assert(WF_SOUND_RAM_BYTES >= windfall::Hda::kRamBytes);
+    static const auto where = [] {
+        uint64_t bus = 0;
+        uint32_t n = 1;
+        return IOConnectCallScalarMethod(sound, WF_SOUND_WHERE, nullptr, 0, &bus, &n) == KERN_SUCCESS ? bus : 0;
+    };
+    SoundCard docked{};
+    docked.bus = where();
+    if (!docked.bus) die("no memory for the sound");
+    docked.regs = memory(WF_SOUND_REGS, "the HD Audio registers");
+    docked.ram = memory(WF_SOUND_RAM, "the sound's memory");
+    docked.dock = true;
+    docked.connected = [](void *, bool &) {
+        if (!where()) printf("Sound: the card is gone\n"), exit(1); // launchd starts a new one, for the next card
+        return bool(kernel_caps() & WF_CAP_NVIDIA);
+    };
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+    run_sound(docked);
+#else
     while (!gpu_running() && !nvidia_runs()) sleep(2); // before the first look at the card: gfx-init may be posting it
     const bool nvidia = nvidia_runs();
     static Device dev;
@@ -3877,6 +3911,7 @@ int play_sound() {
                      : navi48 ? +[](void *, bool &dp) { return windfall::amdgpu::gfx12_sound_connected(bus, dp); }
                               : +[](void *, bool &dp) { return windfall::amdgpu::gfx11_sound_connected(bus, dp); };
     run_sound(card);
+#endif
 #else
     die("sound needs macOS");
 #endif

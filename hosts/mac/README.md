@@ -241,6 +241,13 @@ If all displays stall for a moment every 5 seconds, `./windfall-mac old-displays
 `desktop` could add one at each start. With `--forget` it removes the disconnected ones that `desktop` made, never a real monitor. It first
 copies macOS's list to a file beside it, and needs your password.
 
+## Sound
+
+`./windfall-mac sound on` makes the monitor on an Nvidia card a sound output of the Mac, over HDMI and DisplayPort, in stereo at 48 kHz.
+It needs your password once, for a Core Audio plug-in and the program behind it, and SIP off. Then start the card with
+`--monitor any` and pick the monitor in System Settings > Sound. `sound off` removes both. Run `sound on` again after an update.
+This is new and hasn't played on a card yet. An AMD card has no sound on a Mac so far. The log is `/var/log/windfall-audio.log`.
+
 ## Video encoding and decoding
 
 `./windfall-mac video PROGRAM` runs a program in which macOS's VideoToolbox finds the encoder and decoder of an RX 9070 XT or an Nvidia card, for H.264 and HEVC (8 bits,
