@@ -453,7 +453,11 @@ void open_hardware(Device &dev) {
 // WindfallAccelerator (windfall/kernel/windfall_accel.hpp): any user can open it.
 io_connect_t open_accelerator() {
     io_service_t svc = wf_find_accelerator();
+#ifdef WINDFALL_MAC
+    if (!svc) die("no card has Windfall's driver (is the dock on and connected? ./windfall-mac status)");
+#else
     if (!svc) die("no WindfallAccelerator (needs a kernel with it, booted with the card posted)");
+#endif
     io_connect_t conn = 0;
     const kern_return_t kr = IOServiceOpen(svc, mach_task_self(), 0, &conn);
     IOObjectRelease(svc);
