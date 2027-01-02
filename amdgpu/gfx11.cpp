@@ -758,8 +758,8 @@ bool load_all_firmware(Gpu &g, const Firmware &fw) {
     if (!psp_command(g, "trusted memory", cmd)) return false;
 
     if (!load_ip_firmware(g, fw.smu, kImages)) return false;
-    // smnMP1_FIRMWARE_FLAGS in the MP1_Public aperture (smu_v13_0.h)
-    const bool alive = wait_for([&] { return g.smn(0x03b00000 | 0x3010024) & 1; }, 1000);
+    // smnMP1_FIRMWARE_FLAGS in the MP1_Public aperture: one register further on 13.0.7 (smu_v13_0_7_check_fw_status)
+    const bool alive = wait_for([&] { return g.smn(NAVI33 ? 0x3b10028 : 0x3b10024) & 1; }, 1000);
     uint32_t version = 0, interface = 0;
     const bool talks = smu_message(g, PPSMC_MSG_GetSmuVersion, 0, version) && smu_message(g, PPSMC_MSG_GetDriverIfVersion, 0, interface);
     printf("  SMU: %s, %s, firmware %u.%u.%u, interface 0x%x (this code has 0x%x)\n", alive ? "running" : "NOT RUNNING",
