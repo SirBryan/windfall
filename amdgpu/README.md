@@ -4,7 +4,7 @@
 
 ✅ works, Untested: the chip is supported but nobody has tried the card, ➖ needs driver changes first.
 
-| Card | Chip | PCI ID (1002:) | Raspberry Pi 5 | Ampere Altra | M4 Mac mini |
+| Card | Chip | PCI ID (1002:) | Raspberry Pi 5 | Ampere Altra | Apple silicon Mac |
 |---|---|---|:---:|:---:|:---:|
 | RX 460 | Polaris 11 | 67ef | ✅ | ✅ | ✅ |
 | RX 560 | Polaris 21 | 67ef, 67ff | Untested | Untested | Untested |
@@ -27,7 +27,8 @@
 | RX 7900 GRE, 7900 XT, 7900 XTX | Navi 31 | 744c | ➖ | ➖ | ➖ |
 | PRO W7800, W7900 | Navi 31 | 745e, 7449, 7448, 744a | ➖ | ➖ | ➖ |
 | PRO W7700 | Navi 32 | 7470 | ✅ | ✅ | ✅ |
-| RX 7700 XT, 7800 XT | Navi 32 | 747e | ➖ | ➖ | ➖ |
+| RX 7700 XT | Navi 32 | 747e (revision ff) | ➖ | Untested | ✅ |
+| RX 7700, 7800 XT, 7800M | Navi 32 | 747e (other revisions) | ➖ | ➖ | ➖ |
 | RX 7600, 7600 XT, 7600M XT (GPD G1), 7700S, PRO W7600 | Navi 33 | 7480 | ➖ | ➖ | ➖ |
 | PRO W7500 | Navi 33 | 7489 | ➖ | ➖ | ➖ |
 | RX 9070 XT | Navi 48 | 7550 | ✅ | ✅ | ✅ |
@@ -232,7 +233,7 @@ It passed on an RX 6700 XT under Linux on an Ampere Altra (2026-12-22), seven bu
 
 ### Navi 32 (RX 7700 XT, RX 7800 XT, Radeon PRO W7700)
 
-The tool accepts the W7700 alone (PCI ID 7470), with the commands of the RX 6700 XT and `gfx-reset`. Kernels for it come from `windfall-aco --gfx 11`. Its connectors are all DisplayPort. They drive a [DisplayPort monitor](#displayport); with a passive adapter they send HDMI (up to 165 MHz: 1920x1080 at 60 Hz).
+The tool accepts the W7700 (PCI ID 7470) and the RX 7700 XT (747e, revision ff), with the commands of the RX 6700 XT and `gfx-reset`. Kernels for them come from `windfall-aco --gfx 11`. The RX 7800 XT, 7800M and 7700 share the ID 747e and are refused until someone tests one. The W7700's connectors are all DisplayPort. They drive a [DisplayPort monitor](#displayport); with a passive adapter they send HDMI (up to 165 MHz: 1920x1080 at 60 Hz).
 
 What the first card showed:
 

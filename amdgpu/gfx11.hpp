@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-// RDNA3 (GFX11) bring-up for windfall-amdgpu: Navi 32 (Radeon PRO W7700) from posted to a compute shader.
+// RDNA3 (GFX11) bring-up for windfall-amdgpu: Navi 32 from posted to a compute shader.
 // As with Navi 22, everything it touches lives in VRAM: no bus mastering, no interrupts.
 #include "gfx10.hpp"
 #include "video_block.hpp"
+#include "windfall_navi32.hpp"
 
 namespace windfall::amdgpu {
-
-// Radeon PRO W7700. The RX 7700 XT and 7800 XT (747e) have the same chip, but nobody has tried them.
-inline bool is_navi32(uint16_t deviceId) { return deviceId == 0x7470; }
 
 // CONFIG_MEMSIZE in MiB: 0 before the card is posted.
 uint32_t gfx11_memsize(const Bus &bus);
