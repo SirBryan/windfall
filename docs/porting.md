@@ -165,7 +165,7 @@ If it can't find a value in Linux or Mesa, it should say so instead of guessing.
 
 ## Example: Navi 33 (RX 7600, RX 7600M XT, GPD G1)
 
-**No real card has run this yet.** Steps 2 and 3 are done, from Linux 6.18, Mesa 26.3.3 and linux-firmware, and it passes against a simulated card. Step 4 is open. Navi 33 is close to the PRO W7700's Navi 32, so `build.sh` compiles `gfx11.cpp` a second time with `NAVI33=1`.
+An RX 7600 starts with this on a Raspberry Pi 5 and shows a picture over HDMI. Steps 2 and 3 were done without a card, from Linux 6.18, Mesa 26.3.3 and linux-firmware, and against a simulated one. Only the SMU's running flag was wrong on the first real start. The rest of step 4 is open. Navi 33 is close to the PRO W7700's Navi 32, so `build.sh` compiles `gfx11.cpp` a second time with `NAVI33=1`.
 
 The PCI ID is 7480 for the RX 7600, 7600 XT, 7600S, 7600M XT, 7650 GRE, 7700S and PRO W7600. The RX 7600M XT, which the GPD G1 has, is revision C7. The RX 7600M is 7483 and the PRO W7500 is 7489.
 
@@ -195,8 +195,8 @@ What differs in the code:
 
 To find out on the card:
 
-- Whether the PSP gives the SMU its power table, as on the PRO W7700 (`scpm_enabled`). If it doesn't, the driver has to, and `gfx11.cpp` can't do that yet: it stops with a message.
-- How much memory the PSP wants. `gfx11.cpp` leaves room for 256 MiB.
+- Whether the PSP gives the SMU its power table (`scpm_enabled`). It does on the RX 7600, as on the PRO W7700. On a card where it doesn't, the driver has to, and `gfx11.cpp` can't do that yet: it stops with a message.
+- Whether the reset works, and DisplayPort: on the RX 7600 a DisplayPort EDID dummy is noticed, but doesn't answer.
 - On a Mac, how the GPD G1's own dock behaves: its link, and its power after a reset.
 
 ## Nvidia cards
