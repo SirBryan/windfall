@@ -4,11 +4,10 @@
 // As with Navi 22, everything it touches lives in VRAM: no bus mastering, no interrupts.
 #include "gfx10.hpp"
 #include "video_block.hpp"
+#include "windfall_navi32.hpp"
 
 namespace windfall::amdgpu {
 
-// Radeon PRO W7700. The RX 7700 XT and 7800 XT (747e) have the same chip, but nobody has tried them.
-inline bool is_navi32(uint16_t deviceId) { return deviceId == 0x7470; }
 // Radeon RX 7600, 7600 XT, 7600M XT (GPD G1), 7600S, 7700S and PRO W7600: one ID, told apart by revision.
 inline bool is_navi33(uint16_t deviceId) { return deviceId == 0x7480; }
 
@@ -51,7 +50,7 @@ bool gfx11_load(const Bus &bus, int &percent, int &celsius);
 std::unique_ptr<VideoBlock> gfx11_video(const Bus &bus, const char *fwDir);
 int gfx11_run_kernel(const Bus &bus, const char *fwDir, const Gfx10Vbios &vbios, const char *path, const char *check);
 
-// Navi 33: gfx11.cpp built for its registers. Has run only against a simulated card.
+// Navi 33: gfx11.cpp built for its registers.
 namespace navi33 {
 uint32_t gfx11_memsize(const Bus &bus);
 bool gfx11_wait_boot(const Bus &bus);

@@ -317,8 +317,8 @@ const Navi3 kNavi33 = {"Navi 33", windfall::amdgpu::navi33::kGfx11ScreenCalls,
     &windfall::amdgpu::navi33::gfx11_init, &windfall::amdgpu::navi33::gfx11_write_card, &windfall::amdgpu::navi33::gfx11_modeset, &windfall::amdgpu::navi33::gfx11_screen,
     &windfall::amdgpu::navi33::gfx11_flush, &windfall::amdgpu::navi33::gfx11_monitor_id, &windfall::amdgpu::navi33::gfx11_display_watch, &windfall::amdgpu::navi33::gfx11_heads,
     &windfall::amdgpu::navi33::gfx11_display_status, &windfall::amdgpu::navi33::gfx11_display_edid};
-const Navi3 *navi3(uint16_t deviceId) { // null: another chip
-    return windfall::amdgpu::is_navi32(deviceId) ? &kNavi32 : windfall::amdgpu::is_navi33(deviceId) ? &kNavi33 : nullptr;
+template <class Card> const Navi3 *navi3(const Card &c) { // a Device or a Bus; null: another chip
+    return windfall::amdgpu::is_navi32(c.deviceId, c.revision) ? &kNavi32 : windfall::amdgpu::is_navi33(c.deviceId) ? &kNavi33 : nullptr;
 }
 
 uint32_t card_rd(void *cookie, uint32_t reg) { return static_cast<Device *>(cookie)->rd(reg); }
@@ -605,7 +605,7 @@ int stop_card(const Device &dev) {
     const amd::Bus bus{const_cast<Device *>(&dev), card_rd, card_wr, dev.vram, dev.vramSize, dev.deviceId, dev.revision};
     amd::StockMac mac;
     if (amd::is_navi22(dev.deviceId)) mac.started = amd::gfx10_started, mac.wait_boot = amd::gfx10_wait_boot;
-    if (const Navi3 *chip = navi3(dev.deviceId)) mac.started = chip->started, mac.wait_boot = chip->wait_boot, mac.reset = chip->reset;
+    if (const Navi3 *chip = navi3(dev)) mac.started = chip->started, mac.wait_boot = chip->wait_boot, mac.reset = chip->reset;
     if (amd::is_navi48(dev.deviceId)) mac.started = amd::gfx12_started, mac.wait_boot = amd::gfx12_wait_boot, mac.reset = amd::gfx12_reset;
     const uint32_t mib = mac.started ? amd::gfx10_memsize(bus) : dev.rd(mmCONFIG_MEMSIZE);
     if (mib == 0xffffffffu) die("the card does not answer");
@@ -671,11 +671,11 @@ int video_service(const windfall::amdgpu::Bus &bus, const char *fwDir) {
     VideoHost host;
     host.vram = bus.vram;
     const bool navi14 = windfall::amdgpu::is_navi14(bus.deviceId);
-    const bool polaris = !navi14 && !navi3(bus.deviceId) && !windfall::amdgpu::is_navi48(bus.deviceId);
+    const bool polaris = !navi14 && !navi3(bus) && !windfall::amdgpu::is_navi48(bus.deviceId);
     host.start = [&] {
         if (polaris) return windfall::amdgpu::gfx8_video(bus, fwDir);
         if (navi14) return windfall::amdgpu::navi14::gfx10_video(bus, fwDir);
-        return windfall::amdgpu::is_navi48(bus.deviceId) ? windfall::amdgpu::gfx12_video(bus, fwDir) : navi3(bus.deviceId)->video(bus, fwDir);
+        return windfall::amdgpu::is_navi48(bus.deviceId) ? windfall::amdgpu::gfx12_video(bus, fwDir) : navi3(bus)->video(bus, fwDir);
     };
     host.allocate = [&](uint64_t bytes, bool high, uint64_t &offset) {
         const auto from = [&](uint64_t flags) {
@@ -3872,7 +3872,7 @@ int play_sound() {
     if (!nvidia) open_hardware(dev);
     const bool navi22 = windfall::amdgpu::is_navi22(dev.deviceId), navi48 = windfall::amdgpu::is_navi48(dev.deviceId);
     const bool navi14 = windfall::amdgpu::is_navi14(dev.deviceId);
-    if (!nvidia && !navi14 && !navi22 && !navi48 && !navi3(dev.deviceId)) return printf("Sound: not on this card yet\n"), 0;
+    if (!nvidia && !navi14 && !navi22 && !navi48 && !navi3(dev)) return printf("Sound: not on this card yet\n"), 0;
     dev.soc15 = true;
     const auto map = [](io_connect_t from, uint32_t type, const char *what) {
         mach_vm_address_t at = 0;
@@ -3921,7 +3921,7 @@ int play_sound() {
     card.connected = navi22   ? +[](void *, bool &dp) { return windfall::amdgpu::gfx10_sound_connected(bus, dp); }
                      : navi14 ? +[](void *, bool &dp) { return windfall::amdgpu::navi14::gfx10_sound_connected(bus, dp); }
                      : navi48 ? +[](void *, bool &dp) { return windfall::amdgpu::gfx12_sound_connected(bus, dp); }
-                              : +[](void *, bool &dp) { return navi3(bus.deviceId)->sound_connected(bus, dp); };
+                              : +[](void *, bool &dp) { return navi3(bus)->sound_connected(bus, dp); };
     run_sound(card);
 #else
     die("sound needs macOS");
@@ -3929,7 +3929,7 @@ int play_sound() {
 }
 
 [[maybe_unused]] const char *navi3_name(const Device &dev) { // amdgpu.ids
-    if (!windfall::amdgpu::is_navi33(dev.deviceId)) return "Radeon PRO W7700";
+    if (!windfall::amdgpu::is_navi33(dev.deviceId)) return dev.deviceId == 0x747e ? "Radeon RX 7700 XT" : "Radeon PRO W7700";
     switch (dev.revision) {
     case 0x00: return "Radeon PRO W7600";
     case 0xc0: return "Radeon RX 7600 XT";
@@ -4354,7 +4354,7 @@ int main(int argc, char **argv) {
 #endif
     }
     const bool navi22 = windfall::amdgpu::is_navi22(dev.deviceId);
-    const Navi3 *const navi32 = navi3(dev.deviceId); // or Navi 33
+    const Navi3 *const navi32 = navi3(dev); // or Navi 33
     const bool navi14 = windfall::amdgpu::is_navi14(dev.deviceId);
     const bool navi48 = windfall::amdgpu::is_navi48(dev.deviceId);
     const bool vega10 = windfall::amdgpu::is_vega10(dev.deviceId);

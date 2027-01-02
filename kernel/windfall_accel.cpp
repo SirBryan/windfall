@@ -1179,7 +1179,7 @@ constexpr uint8_t kName[][2] = { // revision, device index << 5 | suffix index
     {0xc7, 77}, {0xcf, 78}, {0xd7, 78}, {0xe0, 79}, {0xe1, 80}, {0xe3, 67}, {0xe7, 75}, {0xeb, 74}, {0xef, 76},
     {0xf7, 81}, {0xff, 79}, {0xe7, 114}, {0xef, 115}};
 void model_name(char *out, uint16_t device, uint8_t revision) {
-    const char *suffix = device == 0x73df && revision == 0xc1 ? "RX 6700 XT" : device == 0x7470 ? "PRO W7700" : device == 0x7480 && revision == 0xcf ? "RX 7600" : device == 0x7480 && revision == 0xc7 ? "RX 7600M XT"
+    const char *suffix = device == 0x73df && revision == 0xc1 ? "RX 6700 XT" : device == 0x7470 ? "PRO W7700" : device == 0x747e && revision == 0xff ? "RX 7700 XT" : device == 0x7480 && revision == 0xcf ? "RX 7600" : device == 0x7480 && revision == 0xc7 ? "RX 7600M XT"
                        : device == 0x7341 ? "Pro W5500"
                        : device == 0x7550 && revision == 0xc0 ? "RX 9070 XT" : device == 0x7550 && revision == 0xc3 ? "RX 9070" : kSuffix[9];
     for (const auto &n : kName)

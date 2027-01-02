@@ -107,6 +107,7 @@ constexpr uint32_t kPfpStart = 0x3000, kMeStart = 0x4000, kMecStart = 0x5000, kS
 
 struct Card {
     Fault fault = NONE;
+    const uint64_t memBytes;
     std::vector<uint32_t> vram = std::vector<uint32_t>(kBar / 4, 0xa5a5a5a5);
     std::map<uint64_t, uint32_t> high; // VRAM past the BAR
     std::map<uint32_t, uint32_t> reg;
@@ -133,7 +134,7 @@ struct Card {
         printf("SIM: %s (0x%llx)\n", what, (unsigned long long)v);
     }
     uint32_t *at(uint64_t mc) { // dword at an MC address; only VRAM exists
-        if (mc < kFbMc || mc - kFbMc + 4 > kMem || mc & 3) {
+        if (mc < kFbMc || mc - kFbMc + 4 > memBytes || mc & 3) {
             bad("the card was given an address outside its VRAM", mc);
             static uint32_t sink;
             return &sink;
@@ -159,8 +160,8 @@ struct Card {
         const uint64_t buf = uint64_t(reg[REG(MP0, MP0_SMN_C2PMSG_36)]) << 20;
         boot.push_back(cmd);
         if (cmd == 0x100000) { // long training
-            if (buf + (1u << 20) > kMem || buf < kMem - (8u << 20)) bad("training data is not at the end of VRAM", buf);
-            high[kMem - 0x8000] = 0x54534942;
+            if (buf + (1u << 20) > memBytes || buf < memBytes - (8u << 20)) bad("training data is not at the end of VRAM", buf);
+            high[memBytes - 0x8000] = 0x54534942;
         } else {
             const uint32_t *image = at(buf);
             if (image[0] != 0x1a6e0000u + (cmd == 0x10000000 ? 1 : boot.size() - 1)) bad("the bootloader got the wrong image", image[0]);
@@ -460,10 +461,10 @@ struct Card {
         uint32_t sum = 0;
         for (uint32_t i = 10; i < o; ++i) sum += t[i];
         p16(8, sum & 0xffff);
-        for (size_t i = 0; i < t.size(); i += 4) memcpy(&high[kMem - 0x10000 + i], &t[i], 4);
+        for (size_t i = 0; i < t.size(); i += 4) memcpy(&high[memBytes - 0x10000 + i], &t[i], 4);
     }
-    explicit Card(Fault f) : fault(f) {
-        reg[0xde3] = f == UNPOSTED ? 0 : uint32_t(kMem >> 20);
+    explicit Card(Fault f, uint64_t memoryBytes = kMem) : fault(f), memBytes(memoryBytes) {
+        reg[0xde3] = f == UNPOSTED ? 0 : uint32_t(memBytes >> 20);
         reg[REG(MMHUB, MMMC_VM_FB_LOCATION_BASE)] = uint32_t(kFbMc >> 24);
         reg[REG(MMHUB, MMMC_VM_FB_OFFSET)] = uint32_t(kFbPa >> 24);
         reg[REG(GC, CP_ME_CNTL)] = CP_ME_CNTL__ME_HALT_MASK | CP_ME_CNTL__PFP_HALT_MASK;
@@ -477,7 +478,7 @@ struct Card {
         if (f == PSP_RUNS) reg[REG(MP0, MP0_SMN_C2PMSG_81)] = 1;
         if (f != NO_DISCOVERY) put_discovery();
         // PSP_RUNTIME_DB: a boot configuration entry, then the SCPM one
-        const uint64_t db = kMem - 0x100000;
+        const uint64_t db = memBytes - 0x100000;
         high[db] = 0x01000ed5, high[db + 4] = 2, high[db + 8] = 5, high[db + 12] = 8u << 16 | 0x100;
         high[db + 16] = 6, high[db + 20] = 4u << 16 | 0x200, high[db + 0x200] = f != NO_SCPM;
     }
@@ -595,9 +596,14 @@ int main(int argc, char **argv) {
         if (f >= NO_FAN) pass = pass && !card.features; // no clocks above the boot clocks without every limit
         check(kFaultNames[f], pass);
     }
-    { // On a stock Mac: started, stopped before the Mac sleeps, and started again
-        Card card{NONE};
-        const windfall::amdgpu::Bus bus{&card, card_rd, card_wr, reinterpret_cast<volatile uint8_t *>(card.vram.data()), kBar, kDevice, 0};
+    using windfall::amdgpu::is_navi32;
+    static_assert(is_navi32(0x7470, 0) && is_navi32(0x747e, 0xff));
+    static_assert(!is_navi32(0x747e, 0xc8) && !is_navi32(0x747e, 0xd8) && !is_navi32(0x747e, 0xdb));
+    for (bool rx : {false, true}) { // On a stock Mac: started, stopped before the Mac sleeps, and started again
+        if (NAVI33 && rx) break; // Navi 32's
+        Card card{NONE, rx ? 12272ull << 20 : kMem};
+        const windfall::amdgpu::Bus bus{&card, card_rd, card_wr, reinterpret_cast<volatile uint8_t *>(card.vram.data()), kBar,
+                                         uint16_t(rx ? 0x747e : kDevice), uint8_t(rx ? 0xff : 0)};
         const auto regs = card.reg;
         const auto vram = card.vram;
         const auto high = card.high;
@@ -614,7 +620,8 @@ int main(int argc, char **argv) {
         pass = pass && windfall::amdgpu::to_power_on(bus, {ask, windfall::amdgpu::NAVI(started), windfall::amdgpu::NAVI(wait_boot), windfall::amdgpu::NAVI(reset)}) && asked == std::vector<uint64_t>{WF_RESET_STOP, WF_RESET_RESTORE};
         pass = pass && !windfall::amdgpu::NAVI(started)(bus) && !windfall::amdgpu::NAVI(ring_test)(bus, argv[1], vbios, {false, 150, 2000, 0});
         pass = pass && !windfall::amdgpu::to_power_on(bus, {[](uint64_t how) { return how == WF_RESET_STOP; }, windfall::amdgpu::NAVI(started), windfall::amdgpu::NAVI(wait_boot), windfall::amdgpu::NAVI(reset)}); // no configuration back
-        check("stopped and started again", pass && !card.problems);
+        check(rx ? "RX 7700 XT stopped and started again" : NAVI33 ? "stopped and started again" : "W7700 stopped and started again",
+              pass && !card.problems && windfall::amdgpu::NAVI(memsize)(bus) == card.memBytes >> 20);
     }
     { // Looking at a card that is only posted must not touch its graphics engine.
         Card card{NONE};
