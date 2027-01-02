@@ -205,8 +205,10 @@ kern_return_t WindfallDriver::OpenCard() {
     pci->ConfigurationRead32(kIOPCIConfigurationOffsetRevisionID, &classRevision);
     if (classRevision == 0xffffffff) return kIOReturnNoDevice;
     a.revision = uint8_t(classRevision);
-    if (a.device == 0x747e && (vendor != 0x1002 || !windfall::amdgpu::is_navi32(a.device, a.revision)))
+    if (a.device == 0x747e && (vendor != 0x1002 || !windfall::amdgpu::is_navi32(a.device, a.revision))) {
+        LOG("card %04x:%04x rev %02x isn't supported yet", vendor, a.device, a.revision);
         return kIOReturnUnsupported;
+    }
     set_command(pci, kIOPCICommandMemorySpace, kIOPCICommandBusMaster); // no DMA before HANDOFF on AMD's
     pci->ConfigurationRead16(kIOPCIConfigurationOffsetSubSystemVendorID, &subsystemVendor);
     pci->ConfigurationRead16(kIOPCIConfigurationOffsetSubSystemID, &subsystem);

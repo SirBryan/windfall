@@ -4,7 +4,7 @@
 
 ✅ works, Untested: nobody has tried the card, ➖ the Mac's driver extension doesn't accept it yet.
 
-| Card | Chip | PCI ID (10de:) | Raspberry Pi 5 | Ampere Altra | M4 Mac mini |
+| Card | Chip | PCI ID (10de:) | Raspberry Pi 5 | Ampere Altra | Apple silicon Mac |
 |---|---|---|:---:|:---:|:---:|
 | RTX 3060 12GB | GA106 | 2503, 2504 | ✅ | ✅ | ✅ |
 | RTX A2000 12GB | GA106 | 2571 | ✅ | ✅ | ✅ |
