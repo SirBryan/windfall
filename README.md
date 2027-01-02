@@ -551,9 +551,10 @@ See [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md) for the projects Windfall learns fr
 
 <a href="https://www.vecteezy.com/free-vector/equipment">Fan graphic by Vecteezy</a>
 
-## See also
+## Related projects
 
 - **[Pectin](https://github.com/Cosmo/pectin)**: macOS on the Raspberry Pi 5, and where Windfall began
 - **[Project Malum](https://github.com/Cam396/ProjectMalum)**: macOS 27 on the Raspberry Pi 5, and Pectin's sister project
 - **[macOS on Ampere](https://github.com/geerlingguy/macos-on-ampere)**: macOS on the Ampere Altra, built on Project Malum
+- **[NVGPUDirect](https://github.com/roman01la/nvgpu-apple-kext)**: Windows games and CUDA on an RTX 5070 in a USB4 dock, on Apple silicon Macs
 - **[AMDRadeonRDNA4](https://github.com/RX4Darwin/AMDRadeonRDNA4)**: a macOS driver for RDNA4 cards on x86 Hackintoshes
