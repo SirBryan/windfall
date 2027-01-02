@@ -65,7 +65,12 @@
 #include "windfall_ahead.h"
 #endif
 #ifdef WINDFALL_MAC
+#include <CoreFoundation/CoreFoundation.h>
 #include "mac_screen.hpp"
+extern "C" {
+kern_return_t IORegistryEntryGetParentEntry(io_object_t entry, const char *plane, io_object_t *parent);
+CFTypeRef IORegistryEntryCreateCFProperty(io_object_t entry, CFStringRef key, CFAllocatorRef allocator, uint32_t options);
+}
 [[maybe_unused]] constexpr bool kStockMac = true;
 #else
 [[maybe_unused]] constexpr bool kStockMac = false;
@@ -576,7 +581,9 @@ void serve(CardBus &bus, Gsp &gsp, const StaticInfo &info, bool fast, std::optio
     uint32_t channels = WF_NV_MAX_CHANNELS; // one for all clients that SUBMIT, and one for each that PUSHes: the desktop, every app
     Compute c(bus, gsp, info);
     c.start(channels);
-    if (kStockMac) { // so that a picture comes back over the dock while the card draws the next one
+    const char *copyEnv = getenv("WINDFALL_COPY_CHANNELS");
+    const bool wantCopies = copyEnv ? atoi(copyEnv) != 0 : !(gsp.generation() == Generation::Blackwell && info.name.find("GB202") == std::string::npos);
+    if (kStockMac && wantCopies) { // so that a picture comes back over the dock while the card draws the next one
         std::string why;
         const char *const want = getenv("WINDFALL_COPIES"); // 0: none, for a card whose copy engine ends its other channels. Pictures come back slower
         const uint32_t copies = want && *want == '0' ? (why = "WINDFALL_COPIES=0", 0) : c.open_copies(WF_NV_MAX_COPIES, why);
@@ -800,7 +807,47 @@ void serve(CardBus &bus, Gsp &gsp, const StaticInfo &info, bool fast, std::optio
 }
 #endif
 
-int start(const std::string &dir, double hold, const char *logs, const std::string &what, const std::vector<std::string> &files, bool fast, std::optional<Screen::Port> port, [[maybe_unused]] const windfall::Mode &wantMode, [[maybe_unused]] bool drawn) {
+#ifdef WINDFALL_MAC
+// Intel Barlow Ridge (JHL9480/9580, 0x8086:0x5780..0x578f) USB4 v2 bridges: live P8<->P0 PCIe Gen1<->Gen4 link
+// retrains across M.2 risers can trigger AER link timeouts, so default to P0 unless --clocks auto is passed.
+uint32_t usb4v2_bridge() {
+    auto read_id = [](io_object_t obj, CFStringRef key) -> uint32_t {
+        uint32_t v = 0;
+        CFTypeRef p = IORegistryEntryCreateCFProperty(obj, key, kCFAllocatorDefault, 0);
+        if (p) {
+            if (CFGetTypeID(p) == CFDataGetTypeID() && CFDataGetLength(static_cast<CFDataRef>(p)) <= 4)
+                memcpy(&v, CFDataGetBytePtr(static_cast<CFDataRef>(p)), size_t(CFDataGetLength(static_cast<CFDataRef>(p))));
+            CFRelease(p);
+        }
+        return v & 0xffffu;
+    };
+    io_object_t cur = wf_find_accelerator();
+    uint32_t found = 0;
+    for (int depth = 0; cur && depth < 16 && !found; ++depth) {
+        io_object_t parent = 0;
+        if (IORegistryEntryGetParentEntry(cur, "IOService", &parent) != KERN_SUCCESS) parent = 0;
+        IOObjectRelease(cur);
+        cur = parent;
+        if (!cur) break;
+        const uint32_t vendor = read_id(cur, CFSTR("vendor-id")), device = read_id(cur, CFSTR("device-id"));
+        if (vendor == 0x8086 && (device & 0xfff0u) == 0x5780u) found = vendor << 16 | device;
+    }
+    if (cur) IOObjectRelease(cur);
+    return found;
+}
+#endif
+
+int start(const std::string &dir, double hold, const char *logs, const std::string &what, const std::vector<std::string> &files, std::optional<bool> fastOpt, std::optional<Screen::Port> port, [[maybe_unused]] const windfall::Mode &wantMode, [[maybe_unused]] bool drawn) {
+    bool fast = fastOpt.value_or(false);
+#ifdef WINDFALL_MAC
+    if (!fastOpt && what == "serve") {
+        if (const uint32_t bridge = usb4v2_bridge()) {
+            fast = true;
+            printf("USB4 v2 bridge (%04x:%04x): locking clocks at P0 (--clocks auto to override)\n", bridge >> 16, bridge & 0xffff);
+            fflush(stdout);
+        }
+    }
+#endif
 #ifdef WINDFALL_MAC
     // A card that another windfall-nvidia still runs looks like one that was left running, and that one gets a reset. Held until the end
     // windfall-mac finds this program by the PID in it, also while the Mac shuts down, when pgrep doesn't work any more
@@ -965,7 +1012,8 @@ int main(int argc, char **argv) try {
     if ((command == "start" || command == "compute" || command == "serve" || command == "outputs" || command == "picture" || command == "video-test") && argc >= 3) {
         double hold = 0;
         const char *logs = nullptr;
-        bool fast = false, drawn = false;
+        std::optional<bool> fast;
+        bool drawn = false;
         std::optional<Screen::Port> port;
         windfall::Mode mode{}; // of --mode: its size, and in the place of the clock its rate in Hz
         std::vector<std::string> files;
