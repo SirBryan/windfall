@@ -23,7 +23,7 @@
 | RTX 5070 Ti, 5080 | GB203 | 2c05, 2c02 | Untested | Untested | ➖ |
 | RTX 5090 Laptop GPU | GB203 | 2c18 | Untested | Untested | Untested |
 | RTX PRO 4000, 4500 Blackwell | GB203 | 2c34, 2c31 | Untested | Untested | ➖ |
-| RTX 5090 | GB202 | 2b85 | Untested | Untested | ➖ |
+| RTX 5090 | GB202 | 2b85 | Untested | Untested | Untested |
 | RTX PRO 5000 Blackwell | GB202 | 2bb3 | Untested | Untested | ➖ |
 | RTX PRO 6000 Blackwell | GB202 | 2bb1 | Untested | Untested | ➖ |
 | RTX PRO 6000 Blackwell Max-Q | GB202 | 2bb4 | Untested | ✅ | ✅ |

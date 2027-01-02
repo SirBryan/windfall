@@ -191,6 +191,7 @@ const char *model(uint16_t device, uint8_t revision) {
     case 0x2571: return "NVIDIA RTX A2000 12GB";
     case 0x24b0: return "NVIDIA RTX A4000";
     case 0x2208: return "NVIDIA GeForce RTX 3080 Ti";
+    case 0x2b85: return "NVIDIA GeForce RTX 5090";
     case 0x2c18: return "NVIDIA GeForce RTX 5090 Laptop GPU";
     case 0x2bb4: return "NVIDIA RTX PRO 6000 Blackwell Max-Q";
     case 0x7470: return "AMD Radeon PRO W7700";

@@ -1178,7 +1178,7 @@ public:
             {
                 std::vector<std::pair<uint32_t, uint32_t>> table; // engine, runlist
                 if (gb) table = {{2, 1}, {11, 1}}; // another graphics engine and its copy engine
-                if (gb) table.push_back({9, 2}); // as on a GB203: one for a graphics engine that isn't listed
+                if (gb) table.push_back({9, 2}); // as on an RTX 5090: one for a graphics engine that isn't listed
                 table.push_back({fault == NO_COPIES ? 0x3fu : copies_unit(), 0}); // the copy engine beside the drawing
                 table.push_back({fault == NO_GRAPHICS ? 12u : 1u, kRunlist});
                 table.push_back({0x1d, runlist_of(0x13)}); // NVDEC

@@ -518,9 +518,9 @@ uint32_t Compute::open_copies(uint32_t most, std::string &why) {
     why = "the firmware lists no copy engine that runs beside the graphics engine";
     if (shared_ || !copies_.empty()) fail("channels for copies come once, before share()");
     // On its own: a GB202 has three more graphics engines, for cards split in parts, each with a copy engine in its runlist.
-    // Channels on those end with fault type 4 and take every other channel with them. So they do on a GB203 (RTX 5090 Laptop), which
-    // probably lists such copy engines without their graphics engines. On every GB20x the first four belong to graphics, and the ones
-    // that work on their own follow (Nvidia's kernel_ce_gb202.c, NV_CE_GRCE_ALLOWED_LCE_MASK).
+    // Channels on those end with fault type 4 and take every other channel with them. An RTX 5090 lists those copy engines without their
+    // graphics engines (issue 526), and an RTX 5090 Laptop fails the same way (498). On every GB20x the first four belong to graphics,
+    // and the ones that work on their own follow (Nvidia's kernel_ce_gb202.c, NV_CE_GRCE_ALLOWED_LCE_MASK).
     const uint32_t lowest = rm::kFirstCopyEngine + (blackwell() ? rm::kGraphicsCopyEngines : 0);
     const auto e = std::find_if(engines_.begin(), engines_.end(), [&](const EngineEntry &x) {
         return x.engine >= lowest && x.engine <= rm::kLastCopyEngine &&
