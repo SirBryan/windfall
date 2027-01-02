@@ -28,7 +28,8 @@
 | PRO W7800, W7900 | Navi 31 | 745e, 7449, 7448, 744a | ➖ | ➖ | ➖ |
 | PRO W7700 | Navi 32 | 7470 | ✅ | ✅ | ✅ |
 | RX 7700 XT, 7800 XT | Navi 32 | 747e | ➖ | ➖ | ➖ |
-| RX 7600, 7600 XT, 7600M XT (GPD G1), 7700S, PRO W7600 | Navi 33 | 7480 | Untested | Untested | Untested |
+| RX 7600 | Navi 33 | 7480 | ✅ | Untested | Untested |
+| RX 7600 XT, 7600M XT (GPD G1), 7700S, PRO W7600 | Navi 33 | 7480 | Untested | Untested | Untested |
 | PRO W7500 | Navi 33 | 7489 | ➖ | ➖ | ➖ |
 | RX 9070 XT | Navi 48 | 7550 | ✅ | ✅ | ✅ |
 | RX 9070, 9070 GRE | Navi 48 | 7550 | Untested | Untested | Untested |
@@ -285,7 +286,7 @@ windfall-amdgpu decode in.nv12.hevc                         # in.nv12.hevc.yuv, 
 
 ### Navi 33 (RX 7600, RX 7600 XT, RX 7600M XT)
 
-An RX 7600 starts on a Raspberry Pi 5 and shows the macOS desktop over HDMI (2027-01-02). DisplayPort doesn't work on it yet. Video, sound and `gfx-reset` have run only against a simulated card (`ci/gfx11_sim.sh`). The tool takes PCI ID 7480 with the commands of Navi 32. `build.sh` compiles [gfx11.cpp](gfx11.cpp) a second time for it, with its own registers. Kernels for it come from `windfall-aco --gfx 1102`. The [porting guide](../docs/porting.md#example-navi-33-rx-7600-rx-7600m-xt-gpd-g1) lists how it differs from Navi 32, and what only a card can tell.
+On an RX 7600 in a Raspberry Pi 5, all Metal checks pass and the macOS desktop runs over HDMI at 1080p60 (2027-01-02). DisplayPort is untested with a monitor: an EDID dummy didn't answer. Video, sound and `gfx-reset` have run only against a simulated card (`ci/gfx11_sim.sh`). The tool takes PCI ID 7480 with the commands of Navi 32. `build.sh` compiles [gfx11.cpp](gfx11.cpp) a second time for it, with its own registers. Kernels for it come from `windfall-aco --gfx 1102`. The [porting guide](../docs/porting.md#example-navi-33-rx-7600-rx-7600m-xt-gpd-g1) lists how it differs from Navi 32, and what only a card can tell.
 
 `--fw` needs these linux-firmware files: `psp_13_0_7_sos`, `smu_13_0_7`, `sdma_6_0_2` and `gc_11_0_2_` `pfp`, `me`, `mec`, `mes_2`, `mes1`, `imu` and `rlc`, `dcn_3_2_1_dmcub` for the display and `vcn_4_0_4` for `video` (each `.bin`). `windfall-amdgpu fw-check --chip navi33 --fw DIR` checks them without a card.
 

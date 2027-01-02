@@ -165,7 +165,7 @@ If it can't find a value in Linux or Mesa, it should say so instead of guessing.
 
 ## Example: Navi 33 (RX 7600, RX 7600M XT, GPD G1)
 
-An RX 7600 starts with this on a Raspberry Pi 5 and shows a picture over HDMI. Steps 2 and 3 were done without a card, from Linux 6.18, Mesa 26.3.3 and linux-firmware, and against a simulated one. Only the SMU's running flag was wrong on the first real start. The rest of step 4 is open. Navi 33 is close to the PRO W7700's Navi 32, so `build.sh` compiles `gfx11.cpp` a second time with `NAVI33=1`.
+With this, an RX 7600 on a Raspberry Pi 5 passes all Metal checks and shows the macOS desktop over HDMI. Steps 2 and 3 were done without a card, from Linux 6.18, Mesa 26.3.3 and linux-firmware, and against a simulated one. Only the SMU's running flag was wrong on the first real start. The reset, video and sound are still to be tested. Navi 33 is close to the PRO W7700's Navi 32, so `build.sh` compiles `gfx11.cpp` a second time with `NAVI33=1`.
 
 The PCI ID is 7480 for the RX 7600, 7600 XT, 7600S, 7600M XT, 7650 GRE, 7700S and PRO W7600. The RX 7600M XT, which the GPD G1 has, is revision C7. The RX 7600M is 7483 and the PRO W7500 is 7489.
 
