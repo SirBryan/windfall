@@ -676,15 +676,18 @@ pick_arrays(struct util_dynarray *vars, void *data)
       (*v)->data.pass_flags = glsl_get_component_slots((*v)->type) > 8;
 }
 
-/* air.windfall_matmul16x8 (air2nir.c): 16-bit floats in, 32-bit sums */
+/* air.windfall_matmul16x8 (air2nir.c): 16-bit floats (M16N8K16) or packed 8-bit ints (M16N8K32) */
 static bool
 set_matmul_flags(nir_builder *b, nir_intrinsic_instr *in, void *data)
 {
    (void)b, (void)data;
    if (in->intrinsic != nir_intrinsic_cmat_muladd_nv)
       return false;
-   const struct nak_nir_cmat_mul_add_flags flags = {
-      .cmat_type = NAK_CMAT_TYPE_M16N8K16_FLOAT, .a_type = GLSL_TYPE_FLOAT16, .b_type = GLSL_TYPE_FLOAT16};
+   const struct nak_nir_cmat_mul_add_flags flags = in->src[0].ssa->bit_size == 32
+      ? (struct nak_nir_cmat_mul_add_flags){
+           .cmat_type = NAK_CMAT_TYPE_M16N8K32_INT, .a_type = GLSL_TYPE_INT8, .b_type = GLSL_TYPE_INT8}
+      : (struct nak_nir_cmat_mul_add_flags){
+           .cmat_type = NAK_CMAT_TYPE_M16N8K16_FLOAT, .a_type = GLSL_TYPE_FLOAT16, .b_type = GLSL_TYPE_FLOAT16};
    nir_intrinsic_set_flags(in, NAK_AS_U32(flags));
    return true;
 }

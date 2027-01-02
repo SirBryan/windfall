@@ -4803,10 +4803,28 @@ emit_warp_matmul(struct ctx *c, LLVMValueRef inst)
    set_def(c, inst, nir_cmat_muladd_nv(b, 4, nir_vec(b, a, 8), v[3], v[0])); /* paco_nak.c adds the flags */
 }
 
+/* int4 windfall_matmul16x8_i8(int4 sum, uint4 a, uint2 b): Nvidia IMMA 16x32 times 32x8 int8 -> int32. */
+static void
+emit_warp_imatmul(struct ctx *c, LLVMValueRef inst)
+{
+   nir_builder *b = &c->b;
+   nir_def *v[3];
+   for (unsigned i = 0; i < 3; i++) {
+      v[i] = getd(c, LLVMGetOperand(inst, i));
+      if (c->failed)
+         return;
+   }
+   set_def(c, inst, nir_cmat_muladd_nv(b, 4, v[1], v[2], v[0])); /* paco_nak.c sets M16N8K32_INT */
+}
+
 static void
 emit_wave_matmul(struct ctx *c, LLVMValueRef inst, const char *name, unsigned nargs)
 {
    nir_builder *b = &c->b;
+   if (g_keep_subgroup_ops && nargs == 3) {
+      emit_warp_imatmul(c, inst);
+      return;
+   }
    if (g_keep_subgroup_ops && nargs == 4) {
       emit_warp_matmul(c, inst);
       return;
