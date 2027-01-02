@@ -35,7 +35,7 @@
 #define PACO_GFX11 11u  /* Navi 32: gfx1101, wave64 */
 #define PACO_NAVI33 1102u /* gfx1102: as Navi 32, but a SIMD has 1024 registers of 32 lanes instead of 1536 */
 #define PACO_GFX12 12u  /* Navi 48: gfx1201, wave32 or 64 (PACO_WAVE32) */
-#define PACO_SM86 86u   /* Nvidia GA10x, shader model 8.6 */
+#define PACO_SM86 86u   /* Nvidia GA10x, shader model 8.6, and AD10x (8.9), for which NAK makes the same code */
 #define PACO_SM120 120u /* Nvidia GB20x (Blackwell), shader model 12.0 */
 #define PACO_USER_SGPRS 10u
 /* GFX8 and 10, kernels that need scratch memory only (paco_header.user_sgprs says so): behind those, two more with its

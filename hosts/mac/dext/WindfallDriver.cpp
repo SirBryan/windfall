@@ -212,6 +212,9 @@ const char *model(uint16_t device, uint8_t revision) {
     case 0x2231: return "NVIDIA RTX A5000";
     case 0x2233: return "NVIDIA RTX A5500";
     case 0x2230: return "NVIDIA RTX A6000";
+    case 0x2684: return "NVIDIA GeForce RTX 4090";
+    case 0x2702: return "NVIDIA GeForce RTX 4080 SUPER";
+    case 0x2782: return "NVIDIA GeForce RTX 4070 Ti";
     case 0x2d83: return "NVIDIA GeForce RTX 5050";
     case 0x2d05: return "NVIDIA GeForce RTX 5060";
     case 0x2d04: return "NVIDIA GeForce RTX 5060 Ti";

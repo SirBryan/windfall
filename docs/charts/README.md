@@ -39,7 +39,7 @@ The settings for Llama on each card, all with `GGML_METAL_SIMDGROUP_MM=1` ([what
 | RX 6700 XT | `GGML_METAL_MUL_MM_GCN=2` |
 | PRO W7700, RX 7700 XT | `GGML_METAL_MUL_MM_WMMA=1` |
 | RX 9070 XT | `GGML_METAL_MUL_MM_GCN=1`, in the Ampere Altra also `GGML_METAL_ADD_NORM=1 GGML_METAL_CHUNK=44` |
-| RTX 3060, A2000, A4000, 3080 Ti | `GGML_METAL_NVIDIA=1` |
+| RTX 3060, A2000, A4000, 3080 Ti, 4080 SUPER | `GGML_METAL_NVIDIA=1`, for the 1B on a 3080 Ti or 4080 SUPER also `GGML_METAL_CHUNK=44 GGML_METAL_ADD_NORM=1` |
 | RTX PRO 6000 | `GGML_METAL_NVIDIA=1 GGML_METAL_MUL_MM_GCN=1 GGML_METAL_CHUNK=44 GGML_METAL_ADD_NORM=1` |
 
 The RX 6700 XT, PRO W7700 and RX 9070 XT idle in a low-power mode that slows short work down, so Geekbench needs the memory clock held high. Llama runs as fast without it, except on the RX 460, which reads prompts 25% faster with it.

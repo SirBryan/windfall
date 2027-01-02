@@ -257,10 +257,10 @@ To find out on the card:
 
 ## Nvidia cards
 
-Windfall starts chips GA102 to GA107 (RTX 30 series) and GB202 to GB207 (RTX 50 series) with Nvidia's own firmware, which knows each card's memory, power and fan. So another card with one of these chips should need only its PCI ID in `IOPCIMatch` and its name in `model` and `model_name`. On the Pi 5 and the Altra even the ID isn't needed. It goes into [the tables](#5-add-it-to-the-tables) like any other card.
+Windfall starts chips GA102 to GA107 (RTX 30 series), AD102 to AD107 (RTX 40 series) and GB202 to GB207 (RTX 50 series) with Nvidia's own firmware, which knows each card's memory, power and fan. So another card with one of these chips should need only its PCI ID in `IOPCIMatch` and its name in `model` and `model_name`. On the Pi 5 and the Altra even the ID isn't needed. It goes into [the tables](#5-add-it-to-the-tables) like any other card.
 
 - `windfall-nvidia identify` only reads, and prints the chip.
 - [nvidia/README.md](../nvidia/README.md#test-on-a-card) has the tests, for Linux first and then macOS.
 - `ci/nvidia_sim.sh` runs the code against simulated cards.
 
-Other generations, such as the RTX 20 and RTX 40 series, need their own firmware files and boot steps in [gsp.cpp](../nvidia/gsp.cpp), and a compiler target. Nobody has started on that.
+Other generations, such as the RTX 20 series, need their own firmware files and boot steps in [gsp.cpp](../nvidia/gsp.cpp), and a compiler target. Nobody has started on that.

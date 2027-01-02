@@ -10,11 +10,11 @@ A modern Metal AMD/Nvidia driver for macOS on Arm.
 
 ## Compatibility
 
-| | RX 460 | RX 580 | Radeon Pro W5500 | RX 6700 XT | PRO W7700 | RX 7700 XT | RX 7600 | RX 9070 XT | RTX 3060 | RTX A2000 | RTX A4000 | RTX 3080 Ti | RTX 5070 | RTX PRO 6000 Blackwell |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Raspberry Pi 5 | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | Untested |
-| Ampere Altra | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | Untested | ✅ | ✅ | ✅ | ✅ | Untested | Untested | ✅ |
-| Apple silicon Mac | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | Untested | ✅ | ✅ | ✅ | Untested | ✅ | ✅ | ✅ |
+| | RX 460 | RX 580 | Radeon Pro W5500 | RX 6700 XT | PRO W7700 | RX 7700 XT | RX 7600 | RX 9070 XT | RTX 3060 | RTX A2000 | RTX A4000 | RTX 3080 Ti | RTX 4080 SUPER | RTX 5070 | RTX PRO 6000 Blackwell |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Raspberry Pi 5 | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | Untested | Untested |
+| Ampere Altra | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | Untested | ✅ | ✅ | ✅ | ✅ | Untested | Untested | Untested | ✅ |
+| Apple silicon Mac | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | Untested | ✅ | ✅ | ✅ | Untested | ✅ | ✅ | ✅ | ✅ |
 
 All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia/README.md#compatibility). Yours isn't supported? [Add a GPU](docs/porting.md).
 
@@ -36,13 +36,14 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <th>RTX A2000</th>
       <th>RTX A4000</th>
       <th>RTX 3080 Ti</th>
+      <th>RTX 4080 SUPER</th>
       <th>RTX 5070 <sup>13</sup></th>
       <th>RTX PRO 6000 Blackwell</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <th colspan="15" align="left">Displays</th>
+      <th colspan="16" align="left">Displays</th>
     </tr>
     <tr align="center">
       <td align="left">HDMI</td>
@@ -57,6 +58,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅ <sup>1</sup></td>
       <td>✅ <sup>1</sup></td>
+      <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
       <td>✅ <sup>1</sup></td>
@@ -75,6 +77,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
     </tr>
@@ -82,6 +85,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td align="left">DVI</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td></td>
       <td></td>
       <td></td>
       <td></td>
@@ -110,6 +114,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>Untested</td>
       <td>✅</td>
     </tr>
     <tr align="center">
@@ -127,6 +132,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>Untested</td>
       <td>➖</td>
     </tr>
     <tr align="center">
@@ -140,6 +146,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>Untested</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -160,11 +167,12 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
     </tr>
     <tr>
-      <th colspan="15" align="left">Graphics and compute</th>
+      <th colspan="16" align="left">Graphics and compute</th>
     </tr>
     <tr align="center">
       <td align="left">Desktop drawn by the card</td>
@@ -181,10 +189,12 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>Untested</td>
       <td>✅</td>
     </tr>
     <tr align="center">
       <td align="left">Metal compute</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -214,6 +224,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
     </tr>
@@ -226,6 +237,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -250,6 +262,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>Untested</td>
     </tr>
     <tr align="center">
       <td align="left">Metal ray tracing on the card's ray tracing hardware <sup>7</sup></td>
@@ -264,6 +277,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
@@ -284,6 +298,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>Untested</td>
     </tr>
     <tr align="center">
       <td align="left">Blender's Cycles <sup>8</sup></td>
@@ -297,6 +312,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
@@ -318,9 +334,10 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>Untested</td>
     </tr>
     <tr>
-      <th colspan="15" align="left">Video</th>
+      <th colspan="16" align="left">Video</th>
     </tr>
     <tr align="center">
       <td align="left">Hardware video encoder <sup>10</sup></td>
@@ -331,6 +348,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -353,11 +371,12 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
     </tr>
     <tr>
-      <th colspan="15" align="left">Power</th>
+      <th colspan="16" align="left">Power</th>
     </tr>
     <tr align="center">
       <td align="left">Clock, power and fan control</td>
@@ -368,6 +387,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -387,7 +407,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
 <sup>1</sup> The card has only DisplayPort connectors. An HDMI monitor needs a passive adapter.<br>
 <sup>2</sup> A desktop of its own on every port, arranged in System Settings. Up to six displays on the Raspberry Pi 5: four on the card and two on the Pi's own ports. Tested with four at once. On the Ampere Altra, two at once ran on the Radeon Pro W5500 and the RX 9070 XT. Details for [AMD](amdgpu/README.md#several-monitors-at-once) and [Nvidia](nvidia/README.md#several-monitors-at-once).<br>
 <sup>3</sup> On the Raspberry Pi 5, and with HDMI and DisplayPort at 1920x1080 on the Ampere Altra.<br>
-<sup>4</sup> On the Raspberry Pi 5, and on the Ampere Altra with the RTX A2000, RTX A4000 and RTX PRO 6000 ([details](package/README.md#sound)).<br>
+<sup>4</sup> On the Raspberry Pi 5, and on the Ampere Altra with the RTX A2000, RTX A4000 and RTX PRO 6000 ([details](package/README.md#sound)). On an M4 Mac mini with the RTX 4080 SUPER, over DisplayPort ([details](hosts/mac/README.md#sound)).<br>
 <sup>5</sup> On the Ampere Altra. On the Raspberry Pi 5, the card draws only the apps that you name with [`windfall apps`](package/README.md#apps-drawn-by-the-card).<br>
 <sup>6</sup> Intersectors and ray queries over triangles, bounding boxes and instances, computed in the shader. Not supported: motion and curves.<br>
 <sup>7</sup> In compute kernels, such as those of Blender's Cycles. Curves and motion work, ray queries don't ([details](metal/README.md#ray-tracing)).<br>
@@ -404,21 +424,21 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
 
 macOS has no AMD or Nvidia driver on Apple silicon. With the card in a Thunderbolt or USB4 dock, Windfall's [driver extension](hosts/mac) gives the Mac Metal compute on it ([how to install it](#apple-silicon-mac-thunderbolt-or-usb4-dock)). Tested on an M4 Mac mini, the RX 7700 XT on an M5 MacBook Air and the RTX 5070 on an M4 Pro Mac mini.
 
-| | RX 460 | RX 580 | RX 6700 XT | PRO W7700 | RX 7700 XT | RX 9070 XT | RTX 3060 | RTX A2000 | RTX 3080 Ti | RTX 5070 | RTX PRO 6000 Blackwell |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Metal compute | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| llama.cpp <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
-| Geekbench 7 <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
-| Multi-GPU acceleration <sup>2</sup> | Untested | Untested | Untested | Untested | ✅ | ✅ | Untested | ✅ | Untested | Untested | Untested |
-| 3D apps <sup>3</sup> | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
-| Hardware video encoding and decoding <sup>4</sup> | ➖ | ➖ | ➖ | ✅ | ✅ | ✅ | Untested | Untested | ✅ | Untested | Untested |
-| Blender's Cycles | Untested | Untested | Untested | ✅ | ✅ | ✅ | Untested | Untested | ✅ | Untested | ✅ |
-| Listed as a GPU in apps <sup>5</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ✅ | Untested | Untested | Untested |
-| Mac GPU display on eGPU port | Untested | Untested | Untested | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
-| Desktop drawn by the card <sup>6</sup> | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | Trial | Trial | Untested | Untested | Trial |
-| eGPU hotplug | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | Untested | ✅ |
-| Sleep <sup>7</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ➖ | Untested | Untested | Untested |
-| Works with SIP on <sup>8</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ✅ |
+| | RX 460 | RX 580 | RX 6700 XT | PRO W7700 | RX 7700 XT | RX 9070 XT | RTX 3060 | RTX A2000 | RTX 3080 Ti | RTX 4080 SUPER | RTX 5070 | RTX PRO 6000 Blackwell |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Metal compute | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| llama.cpp <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
+| Geekbench 7 <sup>1</sup> | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
+| Multi-GPU acceleration <sup>2</sup> | Untested | Untested | Untested | Untested | ✅ | ✅ | Untested | ✅ | Untested | Untested | Untested | Untested |
+| 3D apps <sup>3</sup> | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
+| Hardware video encoding and decoding <sup>4</sup> | ➖ | ➖ | ➖ | ✅ | ✅ | ✅ | Untested | Untested | ✅ | ✅ | Untested | Untested |
+| Blender's Cycles | Untested | Untested | Untested | ✅ | ✅ | ✅ | Untested | Untested | ✅ | ✅ | Untested | ✅ |
+| Listed as a GPU in apps <sup>5</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ✅ | Untested | Untested | Untested | Untested |
+| Mac GPU display on eGPU port | Untested | Untested | Untested | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
+| Desktop drawn by the card <sup>6</sup> | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | Trial | Trial | Untested | Untested | Untested | Trial |
+| eGPU hotplug | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | Untested | Untested | ✅ |
+| Sleep <sup>7</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ➖ | Untested | Untested | Untested | Untested |
+| Works with SIP on <sup>8</sup> | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | Untested | ✅ |
 
 ✅ works, ➖ not working yet.
 
