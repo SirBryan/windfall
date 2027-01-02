@@ -142,6 +142,8 @@ An Nvidia card needs no VBIOS file. The first `./windfall-mac start` downloads N
 - For benchmarks, `./windfall-mac start --clocks max` keeps the card in its fastest state. Without it, `serve` asks for that state while a
   program draws frame after frame, or while large parts of a second display change, until two seconds after that. A program that hardly
   loads the card gets it for five seconds.
+- If the card drops off an 80 Gb/s (USB4 v2 or Thunderbolt 5) dock while it runs, try `--clocks max`. An RTX 5070 behind an OWC Express 1M2 80G did
+  when its clocks, and with them the PCIe link's speed, went up and down ([#531](https://github.com/geerlingguy/windfall/pull/531)). It costs power: the RTX 5070 idles at 20 W that way, larger cards at 66 to over 100 W.
 - llama.cpp wants `GGML_METAL_SIMDGROUP_MM=1 GGML_METAL_NVIDIA=1`, and more [for some cards](../../docs/charts/README.md#settings).
 - Run `./windfall-mac stop` before you switch the dock off or install another version. A card that wasn't stopped keeps a part of its
   memory locked; the next `start` [resets it](#sleep-restarts-and-the-docks-power).

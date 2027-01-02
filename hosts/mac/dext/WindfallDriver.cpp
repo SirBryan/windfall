@@ -189,10 +189,41 @@ const char *model(uint16_t device, uint8_t revision) {
     case 0x2503:
     case 0x2504: return "NVIDIA GeForce RTX 3060";
     case 0x2571: return "NVIDIA RTX A2000 12GB";
+    case 0x2531: return "NVIDIA RTX A2000 6GB";
+    case 0x2507:
+    case 0x2582:
+    case 0x2584: return "NVIDIA GeForce RTX 3050";
+    case 0x25b2: return "NVIDIA RTX A400";
+    case 0x25b0: return "NVIDIA RTX A1000";
+    case 0x2486:
+    case 0x2489: return "NVIDIA GeForce RTX 3060 Ti";
+    case 0x2484:
+    case 0x2488: return "NVIDIA GeForce RTX 3070";
+    case 0x2482: return "NVIDIA GeForce RTX 3070 Ti";
     case 0x24b0: return "NVIDIA RTX A4000";
     case 0x2208: return "NVIDIA GeForce RTX 3080 Ti";
-    case 0x2b85: return "NVIDIA GeForce RTX 5090";
+    case 0x2206:
+    case 0x220a:
+    case 0x2216: return "NVIDIA GeForce RTX 3080";
+    case 0x2204: return "NVIDIA GeForce RTX 3090";
+    case 0x2203: return "NVIDIA GeForce RTX 3090 Ti";
+    case 0x2232: return "NVIDIA RTX A4500";
+    case 0x2231: return "NVIDIA RTX A5000";
+    case 0x2233: return "NVIDIA RTX A5500";
+    case 0x2230: return "NVIDIA RTX A6000";
+    case 0x2d83: return "NVIDIA GeForce RTX 5050";
+    case 0x2d05: return "NVIDIA GeForce RTX 5060";
+    case 0x2d04: return "NVIDIA GeForce RTX 5060 Ti";
+    case 0x2d30: return "NVIDIA RTX PRO 2000 Blackwell";
+    case 0x2f04: return "NVIDIA GeForce RTX 5070";
+    case 0x2c05: return "NVIDIA GeForce RTX 5070 Ti";
+    case 0x2c02: return "NVIDIA GeForce RTX 5080";
+    case 0x2c34: return "NVIDIA RTX PRO 4000 Blackwell";
+    case 0x2c31: return "NVIDIA RTX PRO 4500 Blackwell";
     case 0x2c18: return "NVIDIA GeForce RTX 5090 Laptop GPU";
+    case 0x2b85: return "NVIDIA GeForce RTX 5090";
+    case 0x2bb3: return "NVIDIA RTX PRO 5000 Blackwell";
+    case 0x2bb1: return "NVIDIA RTX PRO 6000 Blackwell";
     case 0x2bb4: return "NVIDIA RTX PRO 6000 Blackwell Max-Q";
     case 0x7470: return "AMD Radeon PRO W7700";
     case 0x7550: return revision == 0xc0 ? "AMD Radeon RX 9070 XT" : revision == 0xc3 ? "AMD Radeon RX 9070" : "AMD Radeon Graphics";
