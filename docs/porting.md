@@ -46,6 +46,7 @@ Windfall's start-up code, by `GC` version:
 | File | Works on | `GC` |
 |---|---|---|
 | [gfx8.cpp](../amdgpu/gfx8.cpp) | Polaris | 8 |
+| [gfx9.cpp](../amdgpu/gfx9.cpp) | Vega 10 (start under Linux) | 9.0.1 |
 | [gfx10.cpp](../amdgpu/gfx10.cpp) with `GFX10_1=1` | Navi 14 | 10.1.1 |
 | [gfx10.cpp](../amdgpu/gfx10.cpp) | Navi 22 | 10.3.2 |
 | [gfx11.cpp](../amdgpu/gfx11.cpp) | Navi 32 | 11.0.3 |
@@ -94,7 +95,7 @@ Cards of one chip can share a PCI ID and differ only in the revision. [amdgpu.id
 Go on only when a step works, and keep each step's output. Start with the simulator. It needs no card and runs on Linux, and it catches a wrong order of steps or a write to the wrong place. It can't tell whether a register value is right for the real chip, because it believes the same headers as the driver.
 
 ```sh
-CXX=g++ ci/gfx11_sim.sh                                          # or gfx10, gfx12
+CXX=g++ ci/gfx11_sim.sh                                          # or gfx9, gfx10, gfx12
 amdgpu/build.sh linux
 build/windfall-amdgpu --rom vbios.bin info                       # the VBIOS and its connectors, without the card
 build/windfall-amdgpu fw-check --fw firmware --chip navi32       # the firmware files
