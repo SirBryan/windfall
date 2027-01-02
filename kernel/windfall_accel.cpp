@@ -1192,6 +1192,9 @@ void model_name(char *out, uint16_t device, uint8_t revision) {
         if (device == 0x2531 || device == 0x2571) suffix = "RTX A2000";
         if (device == 0x24b0) suffix = "RTX A4000";
     }
+    if (device == 0x2684) prefix = "NVIDIA GeForce ", suffix = "RTX 4090"; // AD10x
+    if (device == 0x2702) prefix = "NVIDIA GeForce ", suffix = "RTX 4080 SUPER";
+    if (device == 0x2782) prefix = "NVIDIA GeForce ", suffix = "RTX 4070 Ti";
     if (device == 0x2bb4) prefix = "NVIDIA RTX PRO ", suffix = "6000 Blackwell Max-Q";
 #endif
     while (*prefix) *out++ = *prefix++;

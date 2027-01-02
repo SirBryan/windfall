@@ -83,6 +83,8 @@ Restart the Mac. Or stop the card if it runs ('$0 stop'), then unplug the dock's
 get_firmware() {
     if ! nvidia_card; then fetch_firmware amdgpu firmware firmware.sha256; return; fi
     fetch_firmware nvidia/ga102/gsp firmware-nvidia firmware-nvidia.sha256
+    ! ioreg -rn WindfallAccelerator | grep '"model" = "NVIDIA GeForce RTX 40' >/dev/null ||
+        fetch_firmware nvidia/ad102/gsp firmware-nvidia/ad102 firmware-nvidia-ad102.sha256
     ! ioreg -rn WindfallAccelerator | grep '"model" = "NVIDIA.*Blackwell' >/dev/null ||
         fetch_firmware nvidia/gb202/gsp firmware-nvidia/gb202 firmware-nvidia-gb202.sha256
 }

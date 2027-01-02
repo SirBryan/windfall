@@ -130,7 +130,7 @@ jobs:
       - name: Sound against a simulated HD Audio controller # alone: it plays in real time
         if: needs.changes.outputs.amd == 'true'
         run: ci/hda_sim.sh
-      - name: Nvidia GA106 and GB202 bring-up
+      - name: Nvidia GA106, AD103 and GB202 bring-up
         if: needs.changes.outputs.nvidia == 'true'
         run: nvidia/build.sh && ci/nvidia_sim.sh
       - uses: actions/cache/save@v4

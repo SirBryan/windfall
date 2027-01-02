@@ -24,7 +24,7 @@ xcrun clang -arch arm64 -arch arm64e -mmacosx-version-min=26.0 -O2 -Wall -Wextra
 xcrun clang -arch arm64 -mmacosx-version-min=26.0 -O2 -Wall -Wextra -Werror -fobjc-arc -framework ApplicationServices -framework Foundation \
     "$HERE/old_displays.m" -o "$OUT/windfall-old-displays"
 cp "$PROJECT/build/windfall-metal/windfall-metal-test" "$HERE/windfall-mac" "$HERE/sign.sh" "$HERE/card.sh" "$HERE/README.md" "$PROJECT/LICENSE" \
-    "$PROJECT/LICENSE-MIT" "$PROJECT/ACKNOWLEDGMENTS.md" "$HERE/firmware-nvidia.sha256" "$HERE/firmware-nvidia-gb202.sha256" "$OUT/"
+    "$PROJECT/LICENSE-MIT" "$PROJECT/ACKNOWLEDGMENTS.md" "$HERE/firmware-nvidia.sha256" "$HERE/firmware-nvidia-ad102.sha256" "$HERE/firmware-nvidia-gb202.sha256" "$OUT/"
 # What is linked into the programs, with its license
 mkdir "$OUT/licenses"
 cp "${WINDFALL_ACO_BUILD:-$PROJECT/build/windfall-aco}/mesa/docs/license.rst" "$OUT/licenses/mesa.rst"

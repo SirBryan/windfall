@@ -219,6 +219,7 @@ static struct {
     int gfx12;                /* WF_CAP_GFX12: Navi 48 */
     int nvidia;               /* WF_CAP_NVIDIA: a GA10x or GB20x card, whose commands and launches differ (paco_nvidia.h) */
     int blackwell;            /* WF_CAP_NVIDIA_BLACKWELL: a GB20x card */
+    int ada;                  /* an AD10x card, by its PCI ID: to the code it is a GA10x */
     uint32_t abi, caps;       /* windfall_abi.h: WF_ABI_VERSION, WF_CAP_* (0 with a kernel before ABI 1) */
     char model[64];           /* the accelerator's model property */
     os_unfair_lock heapLock;  /* allocated */
@@ -1470,18 +1471,22 @@ static struct {
     uint64_t offset, bytes;
     uint32_t waveBytes, waves;
 } gScratch;
+/* 0: the kernel doesn't say */
+static uint64_t pci_device(void) {
+    uint64_t ids[7] = {0};
+    uint32_t n = 7;
+    return IOConnectCallScalarMethod(gPol.conn, WF_SEL_IDS, NULL, 0, ids, &n) == KERN_SUCCESS && n ? ids[0] : 0;
+}
 /* Processor pairs of an Nvidia card, with those that are off, as the card counts them in numbers for scratch memory
  * (the same as radeonsi/nvkmd_windfall.c). Of a card not listed here: the most there are in its generation. */
 static uint32_t nvidia_pairs(void) {
     static const struct { uint16_t device; uint8_t pairs; } kCards[] = {
-        {0x2503, 14}, {0x2504, 14}, {0x2571, 13}, {0x24b0, 24}, {0x2208, 42}, {0x2bb4, 96},
+        {0x2503, 14}, {0x2504, 14}, {0x2571, 13}, {0x24b0, 24}, {0x2208, 42}, {0x2684, 72}, {0x2702, 42}, {0x2782, 30}, {0x2bb4, 96},
     };
-    uint64_t ids[7] = {0};
-    uint32_t n = 7;
-    if (IOConnectCallScalarMethod(gPol.conn, WF_SEL_IDS, NULL, 0, ids, &n) == KERN_SUCCESS && n)
-        for (size_t i = 0; i < sizeof kCards / sizeof *kCards; ++i)
-            if (kCards[i].device == ids[0]) return kCards[i].pairs;
-    return gPol.blackwell ? 96 : 42;
+    const uint64_t device = pci_device();
+    for (size_t i = 0; i < sizeof kCards / sizeof *kCards; ++i)
+        if (kCards[i].device == device) return kCards[i].pairs;
+    return gPol.blackwell ? 96 : gPol.ada ? 72 : 42;
 }
 /* AMD: what the hardware gives a wave that needs this much. An odd number of its units, as Mesa has it */
 static uint32_t scratch_wave_bytes(uint32_t bytes) {
@@ -2250,6 +2255,7 @@ static int wf_open(io_service_t service) {
     gPol.gfx12 = (gPol.caps & WF_CAP_GFX12) != 0;
     gPol.nvidia = (gPol.caps & WF_CAP_NVIDIA) != 0;
     gPol.blackwell = gPol.nvidia && gPol.caps & WF_CAP_NVIDIA_BLACKWELL;
+    gPol.ada = gPol.nvidia && !gPol.blackwell && pci_device() >= 0x2600 && pci_device() < 0x2900;
     paco_set_gfx(gPacoGfx = gPol.blackwell ? PACO_SM120 : gPol.nvidia ? PACO_SM86 : gPol.gfx12 ? PACO_GFX12 : gPol.gfx11 ? PACO_GFX11 : gPol.gfx10_1 ? PACO_GFX10_1 : gPol.gfx10 ? PACO_GFX10 : PACO_GFX8);
     gPol.apertureBytes = size;
     gPol.vramBytes = info[1];
@@ -6025,7 +6031,7 @@ static int wf_for_this_process(void) {
 /* Metal asserts when this is nil (+[MTLLoader sliceIDForDevice:...], as RenderBox loads its binary archive); an empty
  * architecture is enough there. */
 - (id)targetDeviceArchitecture { return [[NSClassFromString(@"MTLTargetDeviceArchitecture") new] autorelease]; }
-- (NSString *)familyName { return gPol.blackwell ? @"Blackwell" : gPol.nvidia ? @"Ampere" : gPol.gfx10 ? @"Navi" : @"Polaris"; }
+- (NSString *)familyName { return gPol.blackwell ? @"Blackwell" : gPol.ada ? @"Ada" : gPol.nvidia ? @"Ampere" : gPol.gfx10 ? @"Navi" : @"Polaris"; }
 - (NSString *)productName { return [self name]; }
 - (uint64_t)registryID { return gPol.registryID; }
 /* MTLCopyDeviceForRegistryID returns this; VFX (Weather, Memoji) crashes when it is nil. */
