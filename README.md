@@ -10,11 +10,11 @@ A modern Metal AMD/Nvidia driver for macOS on Arm.
 
 ## Compatibility
 
-| | RX 460 | RX 580 | Radeon Pro W5500 | RX 6700 XT | PRO W7700 | RX 9070 XT | RTX 3060 | RTX A2000 | RTX A4000 | RTX 3080 Ti | RTX PRO 6000 Blackwell |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| Raspberry Pi 5 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested |
-| Ampere Altra | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
-| M4 Mac mini | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ | ✅ |
+| | RX 460 | RX 580 | Radeon Pro W5500 | RX 6700 XT | PRO W7700 | RX 7600 | RX 9070 XT | RTX 3060 | RTX A2000 | RTX A4000 | RTX 3080 Ti | RTX PRO 6000 Blackwell |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Raspberry Pi 5 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Untested |
+| Ampere Altra | ✅ | ✅ | ✅ | ✅ | ✅ | Untested | ✅ | ✅ | ✅ | ✅ | Untested | ✅ |
+| M4 Mac mini | ✅ | ✅ | ➖ | ✅ | ✅ | Untested | ✅ | ✅ | ✅ | Untested | ✅ | ✅ |
 
 All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia/README.md#compatibility). Yours isn't supported? [Add a GPU](docs/porting.md).
 
@@ -29,6 +29,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <th>Radeon Pro W5500</th>
       <th>RX 6700 XT</th>
       <th>PRO W7700</th>
+      <th>RX 7600</th>
       <th>RX 9070 XT</th>
       <th>RTX 3060</th>
       <th>RTX A2000</th>
@@ -39,7 +40,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
   </thead>
   <tbody>
     <tr>
-      <th colspan="12" align="left">Displays</th>
+      <th colspan="13" align="left">Displays</th>
     </tr>
     <tr align="center">
       <td align="left">HDMI</td>
@@ -48,6 +49,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅ <sup>1</sup></td>
       <td>✅</td>
       <td>✅ <sup>1</sup></td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅ <sup>1</sup></td>
@@ -62,6 +64,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -82,6 +85,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td></td>
       <td></td>
       <td></td>
+      <td></td>
     </tr>
     <tr align="center">
       <td align="left">Changing resolution in macOS</td>
@@ -90,6 +94,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -102,6 +107,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -119,6 +125,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -132,6 +139,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -140,10 +148,11 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr>
-      <th colspan="12" align="left">Graphics and compute</th>
+      <th colspan="13" align="left">Graphics and compute</th>
     </tr>
     <tr align="center">
       <td align="left">Desktop drawn by the card</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -169,9 +178,11 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>✅</td>
     </tr>
     <tr align="center">
       <td align="left">Metal textures</td>
+      <td>✅</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -191,6 +202,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -200,6 +212,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
     </tr>
     <tr align="center">
       <td align="left">Metal ray tracing in apps <sup>6</sup></td>
+      <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -219,6 +232,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td></td>
       <td>➖</td>
       <td>➖</td>
+      <td>➖</td>
       <td>✅</td>
       <td>Untested</td>
       <td>Untested</td>
@@ -234,6 +248,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>✅</td>
       <td>Untested</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -247,6 +262,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>Untested</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
@@ -261,6 +277,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
       <td>Untested</td>
       <td>Untested</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>Untested</td>
@@ -269,7 +286,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>Untested</td>
     </tr>
     <tr>
-      <th colspan="12" align="left">Video</th>
+      <th colspan="13" align="left">Video</th>
     </tr>
     <tr align="center">
       <td align="left">Hardware video encoder <sup>10</sup></td>
@@ -278,6 +295,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>➖</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -292,6 +310,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
       <td>➖</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -300,7 +319,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅</td>
     </tr>
     <tr>
-      <th colspan="12" align="left">Power</th>
+      <th colspan="13" align="left">Power</th>
     </tr>
     <tr align="center">
       <td align="left">Clock, power and fan control</td>
@@ -309,6 +328,7 @@ All cards, tested or not: [AMD](amdgpu/README.md#compatibility), [Nvidia](nvidia
       <td>✅ <sup>11</sup></td>
       <td>✅</td>
       <td>✅</td>
+      <td>Untested</td>
       <td>✅</td>
       <td>✅</td>
       <td>✅</td>
@@ -460,7 +480,7 @@ Apps don't see the card by themselves. Start them through `windfall-mac`, or let
 
 You need:
 
-- A Polaris card, a Radeon Pro W5500, an RX 6700 XT, a PRO W7700, an RX 9070 XT, an RTX 3060, an RTX A2000, an RTX A4000 or an RTX 3080 Ti ([Nvidia setup](package/README.md#nvidia-cards))
+- A Polaris card, a Radeon Pro W5500, an RX 6700 XT, a PRO W7700, an RX 7600, an RX 9070 XT, an RTX 3060, an RTX A2000, an RTX A4000 or an RTX 3080 Ti ([Nvidia setup](package/README.md#nvidia-cards))
 - macOS 27.2.1 (26B131) on a Pectin or Malum main branch from Dec 22, 2026 or later
 - For the desktop, a monitor or HDMI dummy plug in the Pi's own HDMI port. With Pectin's main branch from Dec 24, 2026 or later the port can stay empty, and the desktop takes the resolution of the monitor on the card ([details](amdgpu/README.md#mirroring-the-pis-desktop))
 
@@ -490,7 +510,7 @@ Windfall's icon, a fan in a box, is in the menu bar after the restart. The box i
 | Put it back after a Pectin or Malum update | `sudo windfall install`, then restart |
 | Show the desktop on the card's HDMI port | `sudo windfall mirror on` |
 | Let the card draw the desktop (needs a [recording](amdgpu/README.md#card-recording); keep the mirror on) | `sudo windfall desktop card.rec pipelines.bin`, then restart |
-| The same on a Radeon Pro W5500, RX 6700 XT, PRO W7700 or RX 9070 XT, which need no recording | `sudo windfall desktop on`, then restart |
+| The same on a Radeon Pro W5500, RX 6700 XT, PRO W7700, RX 7600 or RX 9070 XT, which need no recording | `sudo windfall desktop on`, then restart |
 | Let the card draw an app, such as Maps | `sudo windfall apps Maps`, then open it again |
 | Encode video on an RX 580, Radeon Pro W5500, PRO W7700, RX 9070 XT, RTX 3060, RTX A2000, RTX A4000, RTX 3080 Ti or RTX PRO 6000 | `windfall video ffmpeg -i in.mp4 -c:v hevc_videotoolbox -b:v 8M out.mp4` |
 | The same, decoding on the card too | `windfall video ffmpeg -hwaccel videotoolbox -i in.mp4 -c:v hevc_videotoolbox -b:v 8M out.mp4` |
