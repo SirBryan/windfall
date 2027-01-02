@@ -7,7 +7,7 @@ Pectin and Malum have Windfall's driver in their own kernel. A stock Mac can't, 
 ([windfall_abi.h](../../include/windfall_abi.h)) is a DriverKit extension, and the card's tools and the Metal device work on it as they are.
 
 **Needs:** macOS 26 or later, a card from that table, and a dock that passes PCIe through, with a power supply that is enough for the card. An ADT-UT3G
-does; comma.ai's chestnut, as shipped, does not. Most tests ran on an M4 Mac mini with macOS 27.2.1 and an ADT-UT3G.
+does; comma.ai's chestnut, as shipped, does not. Most tests ran on an M4 Mac mini with macOS 27.2.1 and an ADT-UT3G, those of the RX 7700 XT on an M5 MacBook Air.
 
 **Not finished:** [sleep](#sleep-restarts-and-the-docks-power), and [3D](#3d) on an RX 580 or RX 460.
 
@@ -195,7 +195,7 @@ it first. How depends on the card:
 | Card | Reset |
 |---|---|
 | Nvidia | a function reset over PCI, or else a reset of the bus |
-| RX 9070 XT, PRO W7700 | the card's own reset (mode 1), then the driver restores its PCI configuration |
+| RX 9070 XT, PRO W7700, RX 7700 XT | the card's own reset (mode 1), then the driver restores its PCI configuration |
 | RX 6700 XT, RX 580, RX 460 | a reset of the bus |
 
 If `start` fails twice, switch the dock's power off and on.
@@ -246,7 +246,7 @@ copies macOS's list to a file beside it, and needs your password.
 ## Video encoding and decoding
 
 `./windfall-mac video PROGRAM` runs a program in which macOS's VideoToolbox finds the encoder and decoder of an RX 9070 XT or an Nvidia card, for H.264 and HEVC (8 bits,
-and HEVC with 10 bits to decode). It also works on a PRO W7700. Of Nvidia's cards only the RTX 3080 Ti has done it on a Mac so far.
+and HEVC with 10 bits to decode). It also works on a PRO W7700 and, with 8 bits, on an RX 7700 XT. Of Nvidia's cards only the RTX 3080 Ti has done it on a Mac so far.
 
 ```sh
 ./windfall-mac video ffmpeg -hwaccel videotoolbox -i in.mp4 -c:v hevc_videotoolbox -b:v 20M -tag:v hvc1 -c:a copy out.mp4
@@ -264,8 +264,20 @@ On an M4 mini (2026-12-30, the RTX 3080 Ti and the PRO W7700 on 2026-12-31), in 
 | HandBrakeCLI, H.264 to H.264, both on the card | 54.9 | | | 62.7 |
 | HandBrakeCLI, H.264 to HEVC, both on the card | 43.5 | | | 60.9 |
 
+On an RX 7700 XT with an M5 MacBook Air (Thunderbolt 3 dock, 2027-01-01), in 4K frames per second from [`video-bench.sh`](../../docs/charts/video-bench.sh):
+
+| Test | RX 7700 XT | M5 media engine |
+|:---|---:|---:|
+| Encode H.264 | 104.5 | 71.9 |
+| Encode HEVC | 143.9 | 68.9 |
+| Decode H.264 | 83.8 | 226.3 |
+| Decode HEVC | 29.4 | 239.4 |
+
+Why this card decodes HEVC so much slower than the PRO W7700 (95.5) isn't known. Holding the memory clock high didn't help.
+
 - The Mac has an encoder and decoder of its own, so a program that works doesn't prove that the card did it. `/tmp/windfall-video.log` has a line for
   each stream on the card, or `/tmp/windfall-nvidia.log` with an Nvidia card.
+- After the dock was unplugged and connected again, the old video service said `no room for 3840x2160` (RX 7700 XT). `./windfall-mac stop` and `start` cure it.
 - With an AMD card, the first `video` starts a service (`windfall-amdgpu video`) that owns the card's video block until `./windfall-mac stop`.
 - Pictures go through shared memory and the host window, because programs reach only 32 MiB of the card's memory in a dock. The service copies each
   one to VRAM before it is encoded: HEVC ran at 16.8 fps when the encoder read them from the Mac's memory.
@@ -324,6 +336,8 @@ Not on an RX 580 or 460: there the renderer needs a recording of the card from L
 Godot (Metal) and vkQuake (Vulkan, through MoltenVK), on an RX 6700 XT with our own programs and Godot in a window, and on an RTX 3060 with all of them in a window. With `vid_vsync 2`, vkQuake runs at an even 60 fps at 1280x720, also full screen on the
 card's own monitor. Without vsync it's slower than on the M4: it mostly waits for macOS to give back an image to draw into.
 
+On an RX 7700 XT, Minecraft 26.2 runs through MoltenVK. Godot 4.8 starts, but can't create its pipelines (`Shader was generated for a newer Apple GPU`).
+
 - `WINDFALL_DEFAULT_DEVICE=1 ./windfall-mac draw ./windfall-3d-test` draws off screen and checks the pixels.
 - `WINDFALL_DEFAULT_DEVICE=1 ./windfall-mac draw ./windfall-3d-window` draws in a window. macOS puts the screen together on
   the Mac's own GPU, so each frame goes from the card to the Mac, and back if the window is on the card's monitor.
@@ -331,6 +345,9 @@ card's own monitor. Without vsync it's slower than on the M4: it mostly waits fo
   desktop, draw windows, shadows and text on the card, off screen. Without `draw` it runs on the Mac's own GPU; `--compare` tells the two pictures apart.
 - `draw --direct` skips that for a program that fills the card's monitor at exactly its resolution (`--full --screen card`),
   while `windfall-amdgpu desktop` (Nvidia: `windfall-mac desktop`) runs. macOS doesn't draw the pointer, menus or alerts over it.
+
+Java programs need `WINDFALL_KEEP_SIGNAL_HANDLERS=1` before `draw`, because Java handles faults in its compiled code itself. Minecraft ran with it and `WINDFALL_DEFAULT_DEVICE=1` in a
+wrapper for Java in Prism Launcher, and the game arguments `--graphicsBackend vulkan`. `Using graphics device:` in `logs/latest.log` names the GPU that it took.
 
 `draw` lists the card once, as the device that draws. A program that also computes on the card, like Blender with Cycles, needs `WINDFALL_BOTH=1` too: then the
 card's computing device is in the list as well. Tested on an RX 9070 XT.
