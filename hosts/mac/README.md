@@ -153,20 +153,20 @@ An Nvidia card needs no VBIOS file. The first `./windfall-mac start` downloads N
   The first two runs of a program stutter while its shaders are compiled.
 - `package.sh` includes Nvidia's shader compiler only if `rustc`, `bindgen` and `cbindgen` are there.
 
-On an M4 Mac mini, December 2026. The cards pass all checks of `test` and start again after a `stop`. Speeds are in the
+On an M4 Mac mini, December 2026 and January 2027. The cards pass all checks of `test` and start again after a `stop`. Speeds are in the
 [benchmark charts](https://windfall.jeffgeerling.com/).
 
-| | RTX 3060 | RTX A2000 12GB | RTX 3080 Ti | RTX PRO 6000 Blackwell Max-Q |
-|---|---|---|---|---|
-| Start | | 1.8 s | 1.6 s | 1.6 to 1.7 s, two more firmware files |
-| Memory for Metal | | 11,862 MiB | 11,912 MiB | 97,254 MiB |
-| Idle, automatic clocks | | 7 W, 50 °C | | 16 to 19 W, 36 to 47 °C |
-| Idle, `--clocks max` | 31 W | | | 88 W, 64 °C |
-| Most seen | 160 W | 70 W (its limit), 74 °C | 385 W, 71 °C | 300 W (its limit), 74 °C |
+| | RTX 3060 | RTX A2000 12GB | RTX 3080 Ti | RTX 4080 SUPER | RTX PRO 6000 Blackwell Max-Q |
+|---|---|---|---|---|---|
+| Start | | 1.8 s | 1.6 s | 0.9 s, three more firmware files | 1.6 to 1.7 s, two more firmware files |
+| Memory for Metal | | 11,862 MiB | 11,912 MiB | 15,916 MiB | 97,254 MiB |
+| Idle, automatic clocks | | 7 W, 50 °C | | 2.5 W, 31 °C | 16 to 19 W, 36 to 47 °C |
+| Idle, `--clocks max` | 31 W | | | | 88 W, 64 °C |
+| Most seen | 160 W | 70 W (its limit), 74 °C | 385 W, 71 °C | 266 W, 61 °C | 300 W (its limit), 74 °C |
 
 - **RTX A2000:** its 70 W limit lowers the clock from 1890 to about 1300 MHz in llama.cpp. Chess, SuperTuxKart, UZDoom and 0 A.D. draw right on it
   ([3D](#3d)); UZDoom is slower than on the M4's own GPU. The driver also accepts an RTX A4000, which is untested on a Mac.
-- **RTX 3080 Ti:** check that the dock's power supply is enough for it.
+- **RTX 3080 Ti and RTX 4080 SUPER:** check that the dock's power supply is enough for it.
 - **Qwen4 35B (IQ2_XXS)** is larger than 12 GB. It runs with `GGML_METAL_BF16=1` and `-ot per_layer_token_embd=CPU`. Larger models run on the card
   and the M4's GPU together ([Multi-GPU acceleration](../../metal/llama.cpp#multi-gpu-acceleration)).
 - **RTX PRO 6000:** the Mac's CPU reaches 254 MiB of its memory, as macOS maps 256 MiB of the card. Llama 3.1 70B Q4_K_M (39.6 GiB) loads in 28 s on a mini
@@ -227,7 +227,7 @@ The second display has the monitor's own rate, 60 Hz at least. While another mon
 a second for all of them: on an RTX PRO 6000 with a 144 Hz monitor, full-screen movement was at 60 a second with an LG at 60 Hz beside it, and
 at 133 with `desktop --only yes`, which turns the Mac's own monitors off meanwhile.
 
-DisplayPort works on an RTX PRO 6000, an RTX A2000 and an RTX 3080 Ti (`--monitor dp`, which also picks it if an HDMI monitor is connected), and is untested on an RTX 3060. On an AMD card with several
+DisplayPort works on an RTX PRO 6000, an RTX A2000, an RTX 3080 Ti and an RTX 4080 SUPER (`--monitor dp`, which also picks it if an HDMI monitor is connected), and is untested on an RTX 3060. On an AMD card with several
 monitors, `modeset --connector N` picks one; `display-edid` lists them.
 
 `./windfall-mac desktop --only yes` (AMD: `windfall-amdgpu desktop --only`) also turns the Mac's own displays off until it ends. That
@@ -248,12 +248,12 @@ copies macOS's list to a file beside it, and needs your password.
 `./windfall-mac sound on` makes the monitor on an Nvidia card a sound output of the Mac, over HDMI and DisplayPort, in stereo at 48 kHz.
 It needs your password once, for a Core Audio plug-in and the program behind it, and SIP off. Then start the card with
 `--monitor any` and pick the monitor in System Settings > Sound. `sound off` removes both. Run `sound on` again after an update.
-This is new and hasn't played on a card yet. An AMD card has no sound on a Mac so far. The log is `/var/log/windfall-audio.log`.
+Heard on an RTX 4080 SUPER over DisplayPort (2027-01-02). HDMI and the other Nvidia cards are untested. An AMD card has no sound on a Mac so far. The log is `/var/log/windfall-audio.log`.
 
 ## Video encoding and decoding
 
 `./windfall-mac video PROGRAM` runs a program in which macOS's VideoToolbox finds the encoder and decoder of an RX 9070 XT or an Nvidia card, for H.264 and HEVC (8 bits,
-and HEVC with 10 bits to decode). It also works on a PRO W7700. Of Nvidia's cards only the RTX 3080 Ti has done it on a Mac so far.
+and HEVC with 10 bits to decode). It also works on a PRO W7700. Of Nvidia's cards, the RTX 3080 Ti and the RTX 4080 SUPER have done it on a Mac so far.
 
 ```sh
 ./windfall-mac video ffmpeg -hwaccel videotoolbox -i in.mp4 -c:v hevc_videotoolbox -b:v 20M -tag:v hvc1 -c:a copy out.mp4
@@ -276,8 +276,8 @@ On an M4 mini (2026-12-30, the RTX 3080 Ti and the PRO W7700 on 2026-12-31), in 
 - With an AMD card, the first `video` starts a service (`windfall-amdgpu video`) that owns the card's video block until `./windfall-mac stop`.
 - Pictures go through shared memory and the host window, because programs reach only 32 MiB of the card's memory in a dock. The service copies each
   one to VRAM before it is encoded: HEVC ran at 16.8 fps when the encoder read them from the Mac's memory.
-- With an Nvidia card, `start` has the service already. All 600 pictures of both 4K clips came out of the RTX 3080 Ti as software decodes them.
-  HandBrake is untested on it.
+- With an Nvidia card, `start` has the service already. All 600 pictures of both 4K clips came out of the RTX 3080 Ti and the RTX 4080 SUPER as software decodes them.
+  HandBrakeCLI runs on the RTX 4080 SUPER (H.264 to HEVC, both on the card). HandBrake's app is untested on an Nvidia card.
 - HandBrake's app works too, when it is started this way and not from the Dock:
   `./windfall-mac video /Applications/HandBrake.app/Contents/MacOS/HandBrake`. Open it normally once before, for macOS's question about a downloaded
   app. It encodes in sandboxed helpers: `video` passes the plug-in on to those, and the service listens in their containers. Tested with 1.12.0's

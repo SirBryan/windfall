@@ -17,7 +17,7 @@
 | RTX 3080, 3090, 3090 Ti | GA102 | 2206, 220a, 2216, 2204, 2203 | Untested | Untested | Untested |
 | RTX A4500, A5000, A5500, A6000 | GA102 | 2232, 2231, 2233, 2230 | Untested | Untested | Untested |
 | RTX 4090 | AD102 | 2684 | Untested | Untested | Untested |
-| RTX 4080 SUPER | AD103 | 2702 | Untested | Untested | Untested |
+| RTX 4080 SUPER | AD103 | 2702 | Untested | Untested | ✅ |
 | RTX 4070 Ti | AD104 | 2782 | Untested | Untested | Untested |
 | Other RTX 40 cards | AD102 to AD107 | | Untested | Untested | ➖ |
 | RTX 5050 | GB207 | 2d83 | Untested | Untested | Untested |
@@ -32,7 +32,7 @@
 | RTX PRO 6000 Blackwell | GB202 | 2bb1 | Untested | Untested | Untested |
 | RTX PRO 6000 Blackwell Max-Q | GB202 | 2bb4 | Untested | ✅ | ✅ |
 
-Cards with other chips, such as the GTX series and the RTX 20 series, are not supported. The RTX 40 series has only run [in the simulator](#rtx-40-series). What works on each tested card is in the
+Cards with other chips, such as the GTX series and the RTX 20 series, are not supported. What works on each tested card is in the
 [main README](../README.md#supported-features), and the speeds are in the [benchmark charts](https://windfall.jeffgeerling.com/).
 
 ### What ran on each card
@@ -90,7 +90,8 @@ twice without a restart.
 
 ### RTX 40 series
 
-Written from Nvidia's open driver and nouveau, and run only against the simulated cards of `ci/nvidia_sim.sh`. No real card has run it yet.
+Written from Nvidia's open driver and nouveau. An RTX 4080 SUPER runs with it in an M4 Mac mini's dock (2027-01-02, [hosts/mac](../hosts/mac/README.md#an-nvidia-card)): it started
+at the first try, without a VBIOS file, and passes `windfall-mac test`. Cards with an AD102, AD104, AD106 or AD107 have only run in the simulator, and no RTX 40 card has run on a Raspberry Pi or an Altra.
 An RTX 40 card (Ada, AD102 to AD107) starts in the same steps as an RTX 30 card. What differs:
 
 - It uses the same GSP firmware, but its own `booter_load`, `booter_unload` and bootloader, in a subdirectory of FWDIR:
