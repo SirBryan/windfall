@@ -166,6 +166,7 @@ static bool describe_navi(uint64_t gtt_size, uint64_t *low_vram)
       const char *name;
    } cards[] = {{0x0a0101, 0x14, AMDGPU_FAMILY_NV, 16, 14, "AMD Radeon Pro W5500"},
                 {0x0a0302, 0x32, AMDGPU_FAMILY_NV, 16, 22, "AMD Radeon RX 6700 XT"},
+                {0x0b0002, 0x10, AMDGPU_FAMILY_GC_11_0_0, 16, 33, "AMD Radeon RX 7600"},
                 {0x0b0003, 0x20, AMDGPU_FAMILY_GC_11_0_0, 16, 32, "AMD Radeon PRO W7700"},
                 {0x0c0001, 0x50, AMDGPU_FAMILY_GC_12_0_0, 8, 48, "AMD Radeon RX 9070 XT"}}, *c = NULL;
    for (unsigned i = 0; i < ARRAY_SIZE(cards); i++)

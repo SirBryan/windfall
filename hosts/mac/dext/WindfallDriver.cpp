@@ -231,6 +231,9 @@ const char *model(uint16_t device, uint8_t revision) {
     case 0x2bb4: return "NVIDIA RTX PRO 6000 Blackwell Max-Q";
     case 0x7470: return "AMD Radeon PRO W7700";
     case 0x747e: return "AMD Radeon RX 7700 XT";
+    case 0x7480:
+        return revision == 0xcf ? "AMD Radeon RX 7600" : revision == 0xc0 ? "AMD Radeon RX 7600 XT" : revision == 0xc7 ? "AMD Radeon RX 7600M XT"
+               : revision == 0xc1 ? "AMD Radeon RX 7700S" : revision == 0xc3 ? "AMD Radeon RX 7600S" : revision ? "AMD Radeon Graphics" : "AMD Radeon PRO W7600";
     case 0x7550: return revision == 0xc0 ? "AMD Radeon RX 9070 XT" : revision == 0xc3 ? "AMD Radeon RX 9070" : "AMD Radeon Graphics";
     default: return "AMD Radeon Graphics";
     }

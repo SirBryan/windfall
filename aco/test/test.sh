@@ -27,6 +27,7 @@ c++ -o "$OUT/texture_test" "$OUT/texture_test.o" -Wl,--start-group "$ROOT/libpac
 "$ROOT/windfall-aco" --gfx 10 --air "$OUT/textures.air" --all
 "$ROOT/windfall-aco" --gfx 10.1 --air "$OUT/textures.air" --all
 "$ROOT/windfall-aco" --gfx 11 --air "$OUT/textures.air" --all
+"$ROOT/windfall-aco" --gfx 1102 --air "$OUT/textures.air" --all
 "$ROOT/windfall-aco" --gfx 12 --air "$OUT/textures.air" --all
 if grep -q /libnak.a "$ROOT/mesa.libs"; then # Nvidia
     cc -std=gnu11 -O1 -Wall -Wextra -I"$HERE/.." -I"$HERE/../../amdgpu" -isystem "$ROOT/mesa/include" -isystem "$ROOT/mesa/src" -isystem "$ROOT/mesa-build/src" \

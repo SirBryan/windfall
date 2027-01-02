@@ -32,7 +32,7 @@ ci/pm_sim.sh [ROM]         # Polaris power management against a simulated regist
                            # Vega 10's against simulated cards, good and broken
 ci/gfx9_sim.sh             # Vega 10 bring-up against a simulated card
 ci/gfx10_sim.sh            # Navi 22 and Navi 14 bring-up against simulated cards
-ci/gfx11_sim.sh            # the same for Navi 32
+ci/gfx11_sim.sh            # the same for Navi 32 and Navi 33
 ci/gfx12_sim.sh            # the same for Navi 48
 ci/dce11_sim.sh            # displays on Polaris cards
 ci/polaris_video_sim.sh    # video on Polaris cards

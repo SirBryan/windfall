@@ -277,6 +277,51 @@ struct Device {
     void mask(uint32_t reg, uint32_t clear, uint32_t set) const { wr(reg, (rd(reg) & ~clear) | set); }
 };
 
+// What gfx11.cpp offers for each of the two chips it is built for
+struct Navi3 {
+    const char *chip;
+    const windfall::amdgpu::ScreenCalls &screenCalls;
+    decltype(&windfall::amdgpu::gfx11_started) started;
+    decltype(&windfall::amdgpu::gfx11_wait_boot) wait_boot;
+    decltype(&windfall::amdgpu::gfx11_reset) reset;
+    decltype(&windfall::amdgpu::gfx11_load) load;
+    decltype(&windfall::amdgpu::gfx11_video) video;
+    decltype(&windfall::amdgpu::gfx11_firmware_check) firmware_check;
+    decltype(&windfall::amdgpu::gfx11_sound_connected) sound_connected;
+    decltype(&windfall::amdgpu::gfx11_display_port) display_port;
+    decltype(&windfall::amdgpu::gfx11_status) status;
+    decltype(&windfall::amdgpu::gfx11_ring_test) ring_test;
+    decltype(&windfall::amdgpu::gfx11_clocks) clocks;
+    decltype(&windfall::amdgpu::gfx11_run_kernel) run_kernel;
+    decltype(&windfall::amdgpu::gfx11_init) init;
+    decltype(&windfall::amdgpu::gfx11_write_card) write_card;
+    decltype(&windfall::amdgpu::gfx11_modeset) modeset;
+    decltype(&windfall::amdgpu::gfx11_screen) screen;
+    decltype(&windfall::amdgpu::gfx11_flush) flush;
+    decltype(&windfall::amdgpu::gfx11_monitor_id) monitor_id;
+    decltype(&windfall::amdgpu::gfx11_display_watch) display_watch;
+    decltype(&windfall::amdgpu::gfx11_heads) heads;
+    decltype(&windfall::amdgpu::gfx11_display_status) display_status;
+    decltype(&windfall::amdgpu::gfx11_display_edid) display_edid;
+};
+const Navi3 kNavi32 = {"Navi 32", windfall::amdgpu::kGfx11ScreenCalls,
+    &windfall::amdgpu::gfx11_started, &windfall::amdgpu::gfx11_wait_boot, &windfall::amdgpu::gfx11_reset, &windfall::amdgpu::gfx11_load,
+    &windfall::amdgpu::gfx11_video, &windfall::amdgpu::gfx11_firmware_check, &windfall::amdgpu::gfx11_sound_connected, &windfall::amdgpu::gfx11_display_port,
+    &windfall::amdgpu::gfx11_status, &windfall::amdgpu::gfx11_ring_test, &windfall::amdgpu::gfx11_clocks, &windfall::amdgpu::gfx11_run_kernel,
+    &windfall::amdgpu::gfx11_init, &windfall::amdgpu::gfx11_write_card, &windfall::amdgpu::gfx11_modeset, &windfall::amdgpu::gfx11_screen,
+    &windfall::amdgpu::gfx11_flush, &windfall::amdgpu::gfx11_monitor_id, &windfall::amdgpu::gfx11_display_watch, &windfall::amdgpu::gfx11_heads,
+    &windfall::amdgpu::gfx11_display_status, &windfall::amdgpu::gfx11_display_edid};
+const Navi3 kNavi33 = {"Navi 33", windfall::amdgpu::navi33::kGfx11ScreenCalls,
+    &windfall::amdgpu::navi33::gfx11_started, &windfall::amdgpu::navi33::gfx11_wait_boot, &windfall::amdgpu::navi33::gfx11_reset, &windfall::amdgpu::navi33::gfx11_load,
+    &windfall::amdgpu::navi33::gfx11_video, &windfall::amdgpu::navi33::gfx11_firmware_check, &windfall::amdgpu::navi33::gfx11_sound_connected, &windfall::amdgpu::navi33::gfx11_display_port,
+    &windfall::amdgpu::navi33::gfx11_status, &windfall::amdgpu::navi33::gfx11_ring_test, &windfall::amdgpu::navi33::gfx11_clocks, &windfall::amdgpu::navi33::gfx11_run_kernel,
+    &windfall::amdgpu::navi33::gfx11_init, &windfall::amdgpu::navi33::gfx11_write_card, &windfall::amdgpu::navi33::gfx11_modeset, &windfall::amdgpu::navi33::gfx11_screen,
+    &windfall::amdgpu::navi33::gfx11_flush, &windfall::amdgpu::navi33::gfx11_monitor_id, &windfall::amdgpu::navi33::gfx11_display_watch, &windfall::amdgpu::navi33::gfx11_heads,
+    &windfall::amdgpu::navi33::gfx11_display_status, &windfall::amdgpu::navi33::gfx11_display_edid};
+template <class Card> const Navi3 *navi3(const Card &c) { // a Device or a Bus; null: another chip
+    return windfall::amdgpu::is_navi32(c.deviceId, c.revision) ? &kNavi32 : windfall::amdgpu::is_navi33(c.deviceId) ? &kNavi33 : nullptr;
+}
+
 uint32_t card_rd(void *cookie, uint32_t reg) { return static_cast<Device *>(cookie)->rd(reg); }
 void card_wr(void *cookie, uint32_t reg, uint32_t value) { static_cast<Device *>(cookie)->wr(reg, value); }
 
@@ -565,7 +610,7 @@ int stop_card(const Device &dev) {
     const amd::Bus bus{const_cast<Device *>(&dev), card_rd, card_wr, dev.vram, dev.vramSize, dev.deviceId, dev.revision};
     amd::StockMac mac;
     if (amd::is_navi22(dev.deviceId)) mac.started = amd::gfx10_started, mac.wait_boot = amd::gfx10_wait_boot;
-    if (amd::is_navi32(dev.deviceId, dev.revision)) mac.started = amd::gfx11_started, mac.wait_boot = amd::gfx11_wait_boot, mac.reset = amd::gfx11_reset;
+    if (const Navi3 *chip = navi3(dev)) mac.started = chip->started, mac.wait_boot = chip->wait_boot, mac.reset = chip->reset;
     if (amd::is_navi48(dev.deviceId)) mac.started = amd::gfx12_started, mac.wait_boot = amd::gfx12_wait_boot, mac.reset = amd::gfx12_reset;
     const uint32_t mib = mac.started ? amd::gfx10_memsize(bus) : dev.rd(mmCONFIG_MEMSIZE);
     if (mib == 0xffffffffu) die("the card does not answer");
@@ -631,11 +676,11 @@ int video_service(const windfall::amdgpu::Bus &bus, const char *fwDir) {
     VideoHost host;
     host.vram = bus.vram;
     const bool navi14 = windfall::amdgpu::is_navi14(bus.deviceId);
-    const bool polaris = !navi14 && !windfall::amdgpu::is_navi32(bus.deviceId, bus.revision) && !windfall::amdgpu::is_navi48(bus.deviceId);
+    const bool polaris = !navi14 && !navi3(bus) && !windfall::amdgpu::is_navi48(bus.deviceId);
     host.start = [&] {
         if (polaris) return windfall::amdgpu::gfx8_video(bus, fwDir);
         if (navi14) return windfall::amdgpu::navi14::gfx10_video(bus, fwDir);
-        return windfall::amdgpu::is_navi48(bus.deviceId) ? windfall::amdgpu::gfx12_video(bus, fwDir) : windfall::amdgpu::gfx11_video(bus, fwDir);
+        return windfall::amdgpu::is_navi48(bus.deviceId) ? windfall::amdgpu::gfx12_video(bus, fwDir) : navi3(bus)->video(bus, fwDir);
     };
     host.allocate = [&](uint64_t bytes, bool high, uint64_t &offset) {
         const auto from = [&](uint64_t flags) {
@@ -880,6 +925,7 @@ int client_run_kernel(const char *path, const char *check) {
     bus.gfx10 = kernel_caps() & WF_CAP_GFX10;
     bus.gfx10_1 = kernel_caps() & WF_CAP_GFX10_1;
     bus.gfx11 = kernel_caps() & WF_CAP_GFX11;
+    bus.navi33 = kernel_caps() & WF_CAP_NAVI33;
     bus.gfx12 = kernel_caps() & WF_CAP_GFX12;
     return windfall::amdgpu::gfx_client_run_kernel(bus, path, check);
 }
@@ -3306,8 +3352,8 @@ void usage() {
             "           with --own-mode; or one that display-edid lists)\n"
             "       sudo windfall-amdgpu [--fw DIR] display-link-off | display-link-on (Navi 22, HDMI at 1920x1080)\n"
             "       sudo windfall-amdgpu gfx-status | gfx-test [--fw DIR] [--chip NAME]\n"
-            "                                         (Navi 32 and 48: --power-limit, --sclk-max)\n"
-            "       sudo windfall-amdgpu gfx-reset   (Navi 32 and 48: stop everything on the card; then scan its PCI bus again and post it)\n"
+            "                                         (Navi 32, 33 and 48: --power-limit, --sclk-max)\n"
+            "       sudo windfall-amdgpu gfx-reset   (Navi 32, 33 and 48: stop everything on the card; then scan its PCI bus again and post it)\n"
             "       windfall-amdgpu gfx-stop   (a stock Mac: the card as after power-on, for the next gfx-init; needs no VBIOS)\n"
             "       windfall-amdgpu load       (a stock Mac: how busy the running card is, and its temperature; needs no VBIOS)\n"
             "       sudo windfall-amdgpu run-kernel FILE.paco [--check fill-buffer|copy-bytes] [--fw DIR] [--chip NAME]\n"
@@ -3336,7 +3382,7 @@ void usage() {
             "       sudo windfall-amdgpu clocks --mclk-level max|auto|N   (max: memory at its highest clock, for benchmarks, until\n"
             "                                         the next boot; auto: the card chooses, for less power; N: Polaris level N only)\n"
             "       windfall-amdgpu --rom FILE info\n"
-            "       windfall-amdgpu fw-check --fw DIR [--chip navi14|navi32|navi48|vega10]   (no card; list a card's firmware images; Navi 22 without --chip)\n"
+            "       windfall-amdgpu fw-check --fw DIR [--chip navi14|navi32|navi33|navi48|vega10]   (no card; list a card's firmware images; Navi 22 without --chip)\n"
             "options:\n"
             "  --connector N   connector index from 'info' (default: first with a monitor, else 0)\n"
             "  --crtc N        display controller 0-5 (default 0); another CRTC at CRTC 0's size shows the same surface\n"
@@ -3819,7 +3865,7 @@ int run_vega10(const Device &dev, atom::Context *ctx, const std::string &cmd, co
     });
 }
 
-// Navi 32: posting, the state of its blocks, and the graphics engine's first tests (gfx11.cpp).
+// Navi 32 and 33: posting, the state of its blocks, and the graphics engine's first tests (gfx11.cpp).
 // `audio`: the background program behind the Core Audio plug-in. It waits for the card to run, and leaves for good (launchd
 // starts it again only after a failure) on a card whose display code has no sound.
 int play_sound() {
@@ -3864,7 +3910,7 @@ int play_sound() {
     if (!nvidia) open_hardware(dev);
     const bool navi22 = windfall::amdgpu::is_navi22(dev.deviceId), navi48 = windfall::amdgpu::is_navi48(dev.deviceId);
     const bool navi14 = windfall::amdgpu::is_navi14(dev.deviceId);
-    if (!nvidia && !navi14 && !navi22 && !navi48 && !windfall::amdgpu::is_navi32(dev.deviceId, dev.revision)) return printf("Sound: not on this card yet\n"), 0;
+    if (!nvidia && !navi14 && !navi22 && !navi48 && !navi3(dev)) return printf("Sound: not on this card yet\n"), 0;
     dev.soc15 = true;
     const auto map = [](io_connect_t from, uint32_t type, const char *what) {
         mach_vm_address_t at = 0;
@@ -3913,7 +3959,7 @@ int play_sound() {
     card.connected = navi22   ? +[](void *, bool &dp) { return windfall::amdgpu::gfx10_sound_connected(bus, dp); }
                      : navi14 ? +[](void *, bool &dp) { return windfall::amdgpu::navi14::gfx10_sound_connected(bus, dp); }
                      : navi48 ? +[](void *, bool &dp) { return windfall::amdgpu::gfx12_sound_connected(bus, dp); }
-                              : +[](void *, bool &dp) { return windfall::amdgpu::gfx11_sound_connected(bus, dp); };
+                              : +[](void *, bool &dp) { return navi3(bus)->sound_connected(bus, dp); };
     run_sound(card);
 #endif
 #else
@@ -3921,7 +3967,20 @@ int play_sound() {
 #endif
 }
 
-int run_navi32(const Device &dev, atom::Context *ctx, const std::string &cmd, const char *fwDir, const char *path,
+[[maybe_unused]] const char *navi3_name(const Device &dev) { // amdgpu.ids
+    if (!windfall::amdgpu::is_navi33(dev.deviceId)) return dev.deviceId == 0x747e ? "Radeon RX 7700 XT" : "Radeon PRO W7700";
+    switch (dev.revision) {
+    case 0x00: return "Radeon PRO W7600";
+    case 0xc0: return "Radeon RX 7600 XT";
+    case 0xc1: return "Radeon RX 7700S";
+    case 0xc3: return "Radeon RX 7600S";
+    case 0xc7: return "Radeon RX 7600M XT";
+    case 0xcf: return "Radeon RX 7600";
+    default: return "Radeon Graphics";
+    }
+}
+
+int run_navi3(const Navi3 &chip, const Device &dev, atom::Context *ctx, const std::string &cmd, const char *fwDir, const char *path,
                const char *check, const char *card, const windfall::amdgpu::Gfx10Power &power, int sclkMHz, int mclkMHz,
                int profile, const char *modeName, const Video &video, [[maybe_unused]] bool left, [[maybe_unused]] bool cpuCopy,
                [[maybe_unused]] bool scanout, [[maybe_unused]] bool fullFrames) {
@@ -3946,55 +4005,54 @@ int run_navi32(const Device &dev, atom::Context *ctx, const std::string &cmd, co
     if (cmd == "info") {
         uint8_t f = 0, c = 0;
         atom::command_revision(ctx, 0, &f, &c);
-        printf("Navi 32 VBIOS: firmware information %u.%u, engine %u MHz, memory %u MHz, capabilities 0x%x, "
+        printf("%s VBIOS: firmware information %u.%u, engine %u MHz, memory %u MHz, capabilities 0x%x, "
                "%u KiB reserved; ASIC_Init %u.%u\n",
-               frev, crev, vbios.engineClock / 100, vbios.memoryClock / 100, vbios.capability, vbios.reservedKb, f, c);
-        return dev.offline ? 0 : windfall::amdgpu::gfx11_display_port(bus, vbios); // desk-auto.sh asks every few seconds
+               chip.chip, frev, crev, vbios.engineClock / 100, vbios.memoryClock / 100, vbios.capability, vbios.reservedKb, f, c);
+        return dev.offline ? 0 : chip.display_port(bus, vbios); // desk-auto.sh asks every few seconds
     }
-    if (cmd == "gfx-status") return windfall::amdgpu::gfx11_status(bus);
-    if (cmd == "gfx-test") return windfall::amdgpu::gfx11_ring_test(bus, fwDir, vbios, power);
+    if (cmd == "gfx-status") return chip.status(bus);
+    if (cmd == "gfx-test") return chip.ring_test(bus, fwDir, vbios, power);
     if (cmd == "video") return video_service(bus, fwDir);
-    if (cmd == "clocks") return windfall::amdgpu::gfx11_clocks(bus, sclkMHz, mclkMHz, profile);
-    if (cmd == "run-kernel") return windfall::amdgpu::gfx11_run_kernel(bus, fwDir, vbios, path, check);
+    if (cmd == "clocks") return chip.clocks(bus, sclkMHz, mclkMHz, profile);
+    if (cmd == "run-kernel") return chip.run_kernel(bus, fwDir, vbios, path, check);
     if (cmd == "gfx-init") {
         if (const int r = post_navi(dev, ctx, scratch7)) return r; // nothing else does it on the Pi
         host_window(bus);
         windfall::amdgpu::Handoff h{};
-        if (const int r = windfall::amdgpu::gfx11_init(bus, fwDir, vbios, power, h)) return r;
-        return start_done(h, !card || windfall::amdgpu::gfx11_write_card(bus, fwDir, vbios, card));
+        if (const int r = chip.init(bus, fwDir, vbios, power, h)) return r;
+        return start_done(h, !card || chip.write_card(bus, fwDir, vbios, card));
     }
     if (cmd == "modeset") {
         const windfall::amdgpu::ModeRequest want = wanted_mode(modeName);
-        return set_navi_mode([&](wf_display *follow) { return windfall::amdgpu::gfx11_modeset(bus, fwDir, vbios, want, follow); });
+        return set_navi_mode([&](wf_display *follow) { return chip.modeset(bus, fwDir, vbios, want, follow); });
     }
 #ifdef WINDFALL_MAC
     if (cmd == "desktop") {
         windfall::amdgpu::Gfx10Screen screen;
-        return windfall::amdgpu::gfx11_screen(bus, vbios, screen)
-                   ? desktop_card(dev, bus, screen, windfall::amdgpu::kGfx11ScreenCalls, windfall::amdgpu::gfx11_flush,
-                                  bus.deviceId == 0x747e ? "Radeon RX 7700 XT" : "Radeon PRO W7700",
-                                  windfall::amdgpu::gfx11_monitor_id(bus, vbios), video, left, cpuCopy)
+        return chip.screen(bus, vbios, screen)
+                   ? desktop_card(dev, bus, screen, chip.screenCalls, chip.flush, navi3_name(dev),
+                                  chip.monitor_id(bus, vbios), video, left, cpuCopy)
                    : 1;
     }
 #else
     if (cmd == "desktop") {
         windfall::amdgpu::Gfx10Screen screen;
-        return windfall::amdgpu::gfx11_screen(bus, vbios, screen) ? mirror_navi(dev, bus, screen, windfall::amdgpu::kGfx11ScreenCalls, video, scanout, fullFrames) : 1;
+        return chip.screen(bus, vbios, screen) ? mirror_navi(dev, bus, screen, chip.screenCalls, video, scanout, fullFrames) : 1;
     }
 #endif
 #ifdef WINDFALL_MALUM
     if (cmd == "mirror-off") return mirror(dev, false);
-    if (cmd == "display-watch") return display_watch(bus, fwDir, vbios, windfall::amdgpu::gfx11_display_watch);
+    if (cmd == "display-watch") return display_watch(bus, fwDir, vbios, chip.display_watch);
 #endif
-    if (cmd == "displays") return show_displays(bus, [&](windfall::amdgpu::Fill fill) { return windfall::amdgpu::gfx11_heads(bus, fwDir, vbios, std::move(fill)); }, modeName, video.seconds);
-    if (cmd == "display-status") return windfall::amdgpu::gfx11_display_status(bus);
-    if (cmd == "display-edid") return windfall::amdgpu::gfx11_display_edid(bus, vbios);
+    if (cmd == "displays") return show_displays(bus, [&](windfall::amdgpu::Fill fill) { return chip.heads(bus, fwDir, vbios, std::move(fill)); }, modeName, video.seconds);
+    if (cmd == "display-status") return chip.display_status(bus);
+    if (cmd == "display-edid") return chip.display_edid(bus, vbios);
     if (cmd == "describe") { // what gfx-init --card writes, for a card that runs already; nothing may draw meanwhile
         if (!card) die("describe needs --card FILE");
-        return windfall::amdgpu::gfx11_write_card(bus, fwDir, vbios, card) ? 0 : 1;
+        return chip.write_card(bus, fwDir, vbios, card) ? 0 : 1;
     }
-    if (cmd == "gfx-reset") return windfall::amdgpu::gfx11_reset(bus);
-    if (cmd != "post") die("'%s' does not support Navi 32 yet (only info, regs, post, modeset, desktop --scanout, or desktop on a stock Mac, mirror-off, display-status, display-edid, display-watch, clocks, gfx-status, gfx-test, run-kernel, gfx-init, describe and gfx-reset)", cmd.c_str());
+    if (cmd == "gfx-reset") return chip.reset(bus, {});
+    if (cmd != "post") die("'%s' does not support %s yet (only info, regs, post, modeset, desktop --scanout, or desktop on a stock Mac, mirror-off, display-status, display-edid, display-watch, clocks, gfx-status, gfx-test, run-kernel, gfx-init, describe and gfx-reset)", cmd.c_str(), chip.chip);
     return post_navi(dev, ctx, scratch7);
 }
 
@@ -4193,10 +4251,10 @@ int run_navi48(const Device &dev, atom::Context *ctx, const std::string &cmd, co
 }
 
 // `load`, for the menu bar icon (hosts/mac/app/menu.mm), which reads the last line. -1: no reading
-int show_load(const Device &dev, bool navi14, bool navi22, bool navi32, bool navi48) {
+int show_load(const Device &dev, bool navi14, bool navi22, const Navi3 *navi32, bool navi48) {
     namespace amd = windfall::amdgpu;
     int percent = -1, celsius = -1;
-    const auto read = navi14 ? amd::navi14::gfx10_load : navi22 ? amd::gfx10_load : navi32 ? amd::gfx11_load : navi48 ? amd::gfx12_load : amd::gfx8_load;
+    const auto read = navi14 ? amd::navi14::gfx10_load : navi22 ? amd::gfx10_load : navi32 ? navi32->load : navi48 ? amd::gfx12_load : amd::gfx8_load;
     if (!read(navi_bus(dev), percent, celsius)) return 1;
     printf("load %d%%, %d C\n", percent, celsius);
     return 0;
@@ -4312,7 +4370,8 @@ int main(int argc, char **argv) {
     if (cmd == "fw-check" && chip && !strcmp(chip, "navi14")) return windfall::amdgpu::navi14::gfx10_firmware_check(fwDir);
     if (cmd == "fw-check")
         return chip && !strcmp(chip, "navi48")   ? windfall::amdgpu::gfx12_firmware_check(fwDir)
-               : chip && !strcmp(chip, "navi32") ? windfall::amdgpu::gfx11_firmware_check(fwDir)
+               : chip && !strcmp(chip, "navi32") ? kNavi32.firmware_check(fwDir)
+               : chip && !strcmp(chip, "navi33") ? kNavi33.firmware_check(fwDir)
                : chip && !strcmp(chip, "vega10") ? windfall::amdgpu::gfx9_firmware_check(fwDir)
                                                  : windfall::amdgpu::gfx10_firmware_check(fwDir);
     if (cmd == "client-run") return client_run_kernel(video.path, check);
@@ -4334,7 +4393,7 @@ int main(int argc, char **argv) {
 #endif
     }
     const bool navi22 = windfall::amdgpu::is_navi22(dev.deviceId);
-    const bool navi32 = windfall::amdgpu::is_navi32(dev.deviceId, dev.revision);
+    const Navi3 *const navi32 = navi3(dev); // or Navi 33
     const bool navi14 = windfall::amdgpu::is_navi14(dev.deviceId);
     const bool navi48 = windfall::amdgpu::is_navi48(dev.deviceId);
     const bool vega10 = windfall::amdgpu::is_vega10(dev.deviceId);
@@ -4395,7 +4454,7 @@ int main(int argc, char **argv) {
     }
 
     if (navi32) {
-        const int r = run_navi32(dev, ctx, cmd, fwDir, video.path, check, cardFile, {noPm, powerLimitW, sclkMaxMHz, ppFeature, mclkHigh},
+        const int r = run_navi3(*navi32, dev, ctx, cmd, fwDir, video.path, check, cardFile, {noPm, powerLimitW, sclkMaxMHz, ppFeature, mclkHigh},
                                  sclkSet ? int(sclkMHz) : -1, naviMclk, profile, modeName, video, left, cpuCopy, scanout, fullFrames);
         atom::destroy(ctx);
         return r;
