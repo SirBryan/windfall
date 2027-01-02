@@ -104,7 +104,7 @@ shrink_window() {
 
 # AMD's and Nvidia's graphics cards that macOS sees but this version's driver isn't for, as 10de:2d04. Nothing if the driver has a card.
 # ioreg prints numbers as bytes, the lowest first; 0300 and 0302 are the classes of graphics cards
-unsupported_cards() {
+unsupported_cards() { # [all]: those on the list, too
     local plist="$HERE/Windfall.app/Contents/Library/SystemExtensions/org.windfall.mac.driver.dext/Info.plist" id
     ! large_window || return 0
     ! ioreg -rn WindfallAccelerator | grep . >/dev/null || return 0
@@ -117,12 +117,21 @@ unsupported_cards() {
         /"device-id" = </ { device = substr(bytes(), 1, 4) }
         /"class-code" = </ { class = bytes() }
         END { done() }' | while read -r id; do
-        grep -qi "0x${id#*:}${id%:*}" "$plist" || echo "$id"
+        [ -z "${1:-}" ] && grep -qi "0x${id#*:}${id%:*}" "$plist" || echo "$id"
     done
 }
 say_unsupported() { # CARDS
     echo "macOS sees a graphics card that this version of Windfall doesn't support on a Mac (PCI ID ${1//$'\n'/, })."
     echo "Supported cards: https://github.com/geerlingguy/windfall#readme"
+}
+
+# A card on the list can still be one that the driver refuses: some share their PCI ID with a supported one
+say_refused() {
+    local cards
+    cards=$(unsupported_cards all)
+    [ -n "$cards" ] || return 1
+    echo "macOS sees a graphics card (PCI ID ${cards//$'\n'/, }), but Windfall's driver hasn't taken it. The driver's reason, if it gave one:
+log show --last 10m --predicate 'eventMessage CONTAINS \"windfall:\"'"
 }
 
 card_start() { # what `start` got
@@ -317,6 +326,7 @@ start)
     pid=$!
     while kill -0 "$pid" 2>/dev/null && ! grep -q 'keeper: the card is running' "$KEEPER_LOG"; do sleep 0.5; done
     cat "$KEEPER_LOG"
+    grep -q 'keeper: the card is running' "$KEEPER_LOG" || ! say_refused >&2 || exit 1
     grep -q 'keeper: the card is running' "$KEEPER_LOG" ||
         die "The card did not start. Try once more: that resets it first. If it still doesn't, switch the dock's power off and on."
     guard "$pid" || echo "Run '$0 stop' yourself before the Mac restarts or shuts down" >&2
@@ -449,7 +459,7 @@ status)
     if large_window; then echo "The card's window into its memory is too large for macOS: '$0 start' tries to make it smaller"
     elif ! ioreg -rn WindfallAccelerator | grep -q .; then
         cards=$(unsupported_cards)
-        if [ -n "$cards" ]; then say_unsupported "$cards"; else echo "No card has the driver (is the dock on and connected?)"; fi
+        if [ -n "$cards" ]; then say_unsupported "$cards"; else say_refused || echo "No card has the driver (is the dock on and connected?)"; fi
     elif nvidia_card; then
         if nvidia_tool >/dev/null; then echo "The card is running (log: $NVIDIA_LOG)"; else echo "The driver has the card; it is not started yet"; fi
     elif "$HERE/windfall-amdgpu" gfx-ready; then echo "The card is running"

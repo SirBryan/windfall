@@ -118,6 +118,8 @@ CARD=0227 PATH="$dir/bin:$PATH" ./windfall-mac start vbios --pm-limit 100 >/dev/
 ./windfall-mac stop >/dev/null
 calls "$init
 stop"
+CARD=0227 PATH="$dir/bin:$PATH" ./windfall-mac status >"$dir/said" 2>&1 || true # its driver refused it
+grep "PCI ID 10de:2702), but Windfall's driver hasn't taken it" "$dir/said"
 echo "PASS: a card that isn't supported"
 
 cat >"$dir/windfall-nvidia" <<'END'
